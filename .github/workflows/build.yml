@@ -26,7 +26,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: syncodrone-apk
+          name: syncro-drone-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
   # Abre o app num celular virtual (emulador) e salva prints das telas
@@ -41,7 +41,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: syncodrone-apk
+          name: syncro-drone-apk
           path: apk
 
       - name: Ativar aceleração do emulador
@@ -72,7 +72,7 @@ jobs:
         run: |
           cd prints
           {
-            echo "# Prints do SyncoDrone"
+            echo "# Prints do SYNCRO Drone"
             echo
             echo "Versão: \`${GITHUB_SHA::7}\` (ramo ${GITHUB_REF_NAME}) — $(date -u '+%d/%m/%Y %H:%M') UTC"
             echo

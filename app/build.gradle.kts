@@ -11,11 +11,11 @@ if (file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.syncodrone.app"
+    namespace = "com.syncrodrone.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.syncodrone.app"
+        applicationId = "com.syncrodrone.app"
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
@@ -58,6 +58,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-splashscreen:1.0.1")
 
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")

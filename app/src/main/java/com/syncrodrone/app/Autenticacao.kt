@@ -1,4 +1,4 @@
-package com.syncodrone.app
+package com.syncrodrone.app
 
 import android.content.Context
 import android.util.Patterns

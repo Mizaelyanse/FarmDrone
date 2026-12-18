@@ -3,7 +3,7 @@
 # Uso: bash scripts/prints.sh caminho/app-debug.apk pasta_dos_prints
 APK="$1"
 OUT="$2"
-PKG=com.syncodrone.app
+PKG=com.syncrodrone.app
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 n=0
@@ -64,11 +64,14 @@ fecha_avisos
 
 adb install -r "$APK"
 adb shell am start -n $PKG/.MainActivity
+sleep 0.5
+# Tela de abertura (aparece rápido, por isso sem esperar)
+n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_abertura.png"
 sleep 6
 print login
 
 # Senha curta: mostra a mensagem de erro
-digita "E-mail" "teste@syncodrone.com"
+digita "E-mail" "teste@syncrodrone.com"
 digita "Senha" "123"
 esconde_teclado
 tap "texto=Entrar"
@@ -98,7 +101,7 @@ print configuracoes
 
 # Sai e entra de novo com a mesma conta
 tap "texto=Sair da conta"; sleep 2
-digita "E-mail" "teste@syncodrone.com"
+digita "E-mail" "teste@syncrodrone.com"
 digita "Senha" "123456789"
 esconde_teclado
 tap "texto=Entrar"; sleep 3

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "SyncoDrone"
+rootProject.name = "SyncroDrone"
 include(":app")

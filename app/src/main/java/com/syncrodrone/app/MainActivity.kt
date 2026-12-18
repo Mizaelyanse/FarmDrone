@@ -1,4 +1,4 @@
-package com.syncodrone.app
+package com.syncrodrone.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,16 +12,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
 enum class Tela { Inicio, OrdemServico, Registros, Configuracoes }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            TemaSyncoDrone { App() }
+            TemaSyncroDrone { App() }
         }
     }
 }

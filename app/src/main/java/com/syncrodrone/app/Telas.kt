@@ -1,5 +1,6 @@
-package com.syncodrone.app
+package com.syncrodrone.app
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -59,7 +61,15 @@ fun TelaInicio(abrir: (Tela) -> Unit) {
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text("SyncoDrone", fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painterResource(R.drawable.ic_logo_desenho),
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("SYNCRO Drone", fontWeight = FontWeight.Bold)
+                    }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
