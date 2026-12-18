@@ -31,7 +31,7 @@ print() {
 
 tap() {
   local xy=""
-  for k in $(seq 1 12); do
+  for k in $(seq 1 8); do
     dump
     xy=$(python3 "$DIR/ui.py" /tmp/ui.xml "$1") && break
     if [ $k -le 2 ]; then
@@ -82,6 +82,13 @@ entra() {
   sleep 4
 }
 
+# Reabre o app do zero (a conta continua logada): um passo que falhar não derruba os próximos
+reinicia() {
+  adb shell am force-stop $PKG
+  adb shell am start -n $PKG/.MainActivity > /dev/null
+  sleep 7
+}
+
 sai() {
   tap "texto=Configurações"; sleep 2
   tap "texto=Sair da conta"; sleep 2
@@ -130,9 +137,10 @@ print os_alertas
 # Foto da galeria
 tap "texto=Da galeria"; sleep 4
 print seletor_fotos
-tap "contem=Photo" || tap "contem=Foto" || tap "contem=drone_teste"
-sleep 1
-tap "contem=Add" || tap "contem=Adicionar" || tap "texto=Done"
+# Miniatura da foto (descrição "Photo taken on ..."), depois o botão Adicionar
+tap "desc=taken" || tap "desc=tirada" || tap "desc=Foto"
+sleep 2
+tap "contem=Add" || tap "contem=Adicionar" || tap "texto=Done" || tap "texto=Concluído"
 sleep 4
 print os_preenchida
 tap "texto=Assinar e salvar"; sleep 2
@@ -147,6 +155,7 @@ tap "texto=Voltar ao início"; sleep 2
 print inicio_com_andamento
 
 # OS em andamento: status, transferência de unidade, finalizar, entregar
+reinicia
 tap "texto=OS em andamento"; sleep 2
 print andamento
 tap "contem=OS nº 0033"; sleep 2
@@ -208,6 +217,7 @@ voltar
 voltar
 
 # Registros em pastas: ano -> mês -> OS
+reinicia
 tap "texto=Registros"; sleep 2
 print registros_anos
 ANO=$(date +%Y)
@@ -238,6 +248,8 @@ voltar
 voltar
 
 # Busca (lupa) direto, sem abrir pastas, e PDF de uma OS completa
+reinicia
+tap "texto=Registros"; sleep 2
 digita "Buscar cliente, aeronave, série ou nº" "santa luzia"
 esconde_teclado
 sleep 1
@@ -258,6 +270,9 @@ tap "texto=Configurações"; sleep 2
 tap "texto=Sair da conta"; sleep 2
 
 # ---------- Administrador ----------
+reinicia
+dump
+python3 "$DIR/ui.py" /tmp/ui.xml "texto=Entrar" > /dev/null || sai
 entra "oficina demo" "admin" "admin123"
 sleep 3
 print inicio_adm
@@ -277,6 +292,7 @@ voltar
 voltar
 
 # Gráficos (só o ADM vê)
+reinicia
 tap "texto=Gráficos"; sleep 3
 print graficos_1
 for k in 1 2 3 4 5 6; do
@@ -286,12 +302,14 @@ done
 voltar
 
 # Andamento por unidade
+reinicia
 tap "texto=OS em andamento"; sleep 2
 tap "texto=Uberaba"; sleep 1
 print andamento_uberaba
 voltar
 
 # Técnicos e unidades
+reinicia
 tap "texto=Configurações"; sleep 2
 print configuracoes_adm
 tap "texto=Técnicos e unidades"; sleep 2
@@ -313,6 +331,9 @@ tap "texto=Configurações"; sleep 2
 tap "texto=Sair da conta"; sleep 2
 
 # ---------- Outra empresa: não vê nada da Oficina Demo ----------
+reinicia
+dump
+python3 "$DIR/ui.py" /tmp/ui.xml "texto=Entrar" > /dev/null || sai
 entra "Outra Oficina" "admin" "outra123"
 tap "texto=Registros"; sleep 2
 print registros_outra_empresa
