@@ -157,8 +157,8 @@ tap "texto=Assinar"; sleep 3
 for k in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 1800 540 500 300; dump; python3 "$DIR/ui.py" /tmp/ui.xml "texto=Registrar pagamento" > /dev/null && break; done
 print cobranca
 tap "texto=Registrar pagamento"; sleep 2
-apaga 16
-adb shell input text "500"
+digita "Valor recebido (R\$)" "500"
+esconde_teclado
 tap "texto=Registrar"; sleep 2
 print pagamento_parcial
 reinicia

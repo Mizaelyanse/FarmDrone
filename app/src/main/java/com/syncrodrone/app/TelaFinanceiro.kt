@@ -236,7 +236,7 @@ private fun Cobranca(servidor: Servidor, sessao: Sessao, os: OrdemServico, c: Co
     if (c.saldo > 0.005) Button(onClick = { pagando = true }, modifier = Modifier.fillMaxWidth()) { Text("Registrar pagamento") }
 
     if (pagando) {
-        var valor by remember { mutableStateOf("%.2f".format(c.saldo).replace('.', ',')) }
+        var valor by remember { mutableStateOf("") }
         var forma by remember { mutableStateOf(FormaPagamento.Pix) }
         var obs by remember { mutableStateOf("") }
         var e by remember { mutableStateOf<String?>(null) }
@@ -248,6 +248,7 @@ private fun Cobranca(servidor: Servidor, sessao: Sessao, os: OrdemServico, c: Co
                     Text("Saldo: ${reais(c.saldo)}")
                     OutlinedTextField(valor, { valor = it }, label = { Text("Valor recebido (R$)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    TextButton(onClick = { valor = "%.2f".format(c.saldo).replace('.', ',') }) { Text("Usar saldo total") }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FormaPagamento.entries.forEach { f -> FilterChip(selected = forma == f, onClick = { forma = f }, label = { Text(f.rotulo) }) }
                     }
