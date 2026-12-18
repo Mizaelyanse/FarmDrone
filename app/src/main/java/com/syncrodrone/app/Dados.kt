@@ -536,6 +536,7 @@ class Servidor(context: Context) {
         )
         prefs.edit().putString(K_EMPRESAS, empresas.toString()).putBoolean("semeado", true).apply()
         semearOrdens(empresas.getJSONObject("oficinademo").getString("nome"))
+        logoExemplo("oficinademo")
     }
 
     /** Algumas OS de exemplo em meses diferentes, para ver a lista por mês. */
@@ -589,6 +590,31 @@ class Servidor(context: Context) {
             ),
         )
         prefs.edit().putInt(K_ULTIMO + "oficinademo", 4).apply()
+    }
+
+    /** Logo de exemplo da Oficina Demo (no lugar da que o suporte cadastraria). */
+    private fun logoExemplo(empresa: String) = runCatching {
+        val bmp = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.color = android.graphics.Color.rgb(232, 93, 4)
+        c.drawCircle(256f, 256f, 250f, p)
+        p.color = android.graphics.Color.WHITE
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 18f
+        c.drawCircle(256f, 256f, 205f, p)
+        p.style = android.graphics.Paint.Style.FILL
+        p.textAlign = android.graphics.Paint.Align.CENTER; p.textSize = 190f
+        p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        c.drawText("OD", 256f, 322f, p)
+        Fotos.arquivoLogo(contexto, empresa).outputStream().use {
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    /** Modo de teste: o ADM troca a logo (depois isso fica só no painel do suporte). */
+    fun definirLogo(s: Sessao, uri: android.net.Uri): Boolean {
+        exigeAdm(s)
+        return Fotos.guardarLogo(contexto, s.empresa, uri)
     }
 
     /** Rabisco de assinatura para a OS de exemplo entregue. */

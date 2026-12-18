@@ -437,7 +437,7 @@ private fun DetalheRegistro(
             }
         }
         Spacer(Modifier.height(12.dp))
-        BotoesPdf(os, sessao.empresaNome)
+        BotoesPdf(os, sessao)
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = editar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada")

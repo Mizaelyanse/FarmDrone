@@ -1,5 +1,16 @@
 package com.syncrodrone.app
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,13 +76,15 @@ fun TelaInicio(sessao: Sessao, pendentes: Int, abertas: List<OrdemServico>, abri
             CenterAlignedTopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painterResource(R.drawable.ic_logo_desenho),
-                            contentDescription = null,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("SYNCRO Drone", fontWeight = FontWeight.Bold)
+                        // Logo da empresa (sem logo cadastrada, a da SYNCRO Drone)
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .background(Color.White, RoundedCornerShape(10.dp))
+                                .padding(3.dp),
+                        ) { LogoEmpresa(sessao.empresa, 34.dp) }
+                        Spacer(Modifier.width(10.dp))
+                        Text(sessao.empresaNome, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -89,7 +102,7 @@ fun TelaInicio(sessao: Sessao, pendentes: Int, abertas: List<OrdemServico>, abri
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column {
-                Text(sessao.empresaNome, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Olá, ${sessao.nome.substringBefore(' ')}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text("${sessao.nome} · ${sessao.papel.rotulo}", style = MaterialTheme.typography.bodyMedium)
             }
             if (sessao.adm && pendentes > 0) {
@@ -185,9 +198,35 @@ fun TelaConfiguracoes(
     sessao: Sessao,
     voltar: () -> Unit,
     abrirEquipe: () -> Unit,
+    trocarLogo: (android.net.Uri) -> Boolean,
     sair: () -> Unit,
 ) {
+    var versaoLogo by remember { mutableIntStateOf(0) }
+    var avisoLogo by remember { mutableStateOf<String?>(null) }
+    val escolherLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            avisoLogo = if (trocarLogo(uri)) { versaoLogo++; "Logo atualizada." } else "Não foi possível usar essa imagem."
+        }
+    }
     TelaComVoltar("Configurações", voltar) {
+        Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            LogoEmpresa(sessao.empresa, 64.dp, versao = versaoLogo)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(sessao.empresaNome, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Logo usada no app e nos PDFs. Cadastrada pelo suporte SYNCRO Drone.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (sessao.adm) {
+            OutlinedButton(
+                onClick = { escolherLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            ) { Text("Trocar logo (modo de teste)") }
+            avisoLogo?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp)) }
+        }
         if (sessao.adm) {
             Card(
                 onClick = abrirEquipe,

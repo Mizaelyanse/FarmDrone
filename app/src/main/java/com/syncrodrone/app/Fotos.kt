@@ -67,5 +67,25 @@ object Fotos {
         return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = amostra })
     }
 
+    // ---------- Logo da empresa ----------
+
+    /** Arquivo da logo da empresa (existe só se foi cadastrada). */
+    fun arquivoLogo(ctx: Context, empresa: String) = File(pasta(ctx), "logo_$empresa.png")
+
+    /** Guarda a logo reduzida (lado maior 512 px), mantendo o fundo transparente. */
+    fun guardarLogo(ctx: Context, empresa: String, uri: Uri): Boolean = runCatching {
+        val bruto = ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it) }!!
+        val escala = minOf(1f, 512f / max(bruto.width, bruto.height))
+        val final = Bitmap.createScaledBitmap(
+            bruto, (bruto.width * escala).toInt().coerceAtLeast(1), (bruto.height * escala).toInt().coerceAtLeast(1), true,
+        )
+        arquivoLogo(ctx, empresa).outputStream().use { final.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        true
+    }.getOrDefault(false)
+
+    /** Logo da empresa, ou null se ela não tem logo cadastrada. */
+    fun logo(ctx: Context, empresa: String): Bitmap? =
+        arquivoLogo(ctx, empresa).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+
     fun apagar(ctx: Context, nomes: List<String>) = nomes.forEach { arquivo(ctx, it).delete() }
 }

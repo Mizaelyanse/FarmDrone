@@ -26,13 +26,14 @@ object Pdf {
     fun nomeArquivo(os: OrdemServico) = "OS-%04d.pdf".format(os.numero)
 
     /** Gera em um arquivo temporário (para compartilhar). */
-    fun gerarArquivo(ctx: Context, os: OrdemServico, empresa: String): File {
+    fun gerarArquivo(ctx: Context, os: OrdemServico, empresa: String, codigoEmpresa: String): File {
         val f = File(File(ctx.cacheDir, "pdf").apply { mkdirs() }, nomeArquivo(os))
-        f.outputStream().use { escrever(ctx, os, empresa, it) }
+        f.outputStream().use { escrever(ctx, os, empresa, it, codigoEmpresa) }
         return f
     }
 
-    fun escrever(ctx: Context, os: OrdemServico, empresa: String, saida: OutputStream) {
+    fun escrever(ctx: Context, os: OrdemServico, empresa: String, saida: OutputStream, codigoEmpresa: String = "") {
+        val logoEmpresa = if (codigoEmpresa.isNotEmpty()) Fotos.logo(ctx, codigoEmpresa) else null
         val doc = PdfDocument()
         var pagina = 0
         lateinit var pg: PdfDocument.Page
@@ -44,11 +45,14 @@ object Pdf {
             pagina++
             pg = doc.startPage(PdfDocument.PageInfo.Builder(L, A, pagina).create())
             c = pg.canvas
-            // Cabeçalho
-            val logo = BitmapFactory.decodeResource(ctx.resources, R.drawable.logo)
-            c.drawBitmap(logo, null, RectF(M, 30f, M + 44f, 74f), null)
-            c.drawText("SYNCRO Drone", M + 56f, 50f, texto(16f, true, AZUL))
-            c.drawText(empresa, M + 56f, 68f, texto(10f))
+            // Cabeçalho: logo e nome da empresa (sem logo cadastrada, usa a da SYNCRO Drone)
+            val logo = logoEmpresa ?: BitmapFactory.decodeResource(ctx.resources, R.drawable.logo)
+            val lw = 44f * logo.width / logo.height.coerceAtLeast(1)
+            val largura = minOf(lw, 120f)
+            val altura = largura * logo.height / logo.width.coerceAtLeast(1)
+            c.drawBitmap(logo, null, RectF(M, 52f - altura / 2, M + largura, 52f + altura / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+            c.drawText(empresa, M + largura + 12f, 50f, texto(16f, true, AZUL))
+            c.drawText("Ordem de serviço", M + largura + 12f, 68f, texto(10f))
             val dir = texto(16f, true).apply { textAlign = Paint.Align.RIGHT }
             c.drawText("OS nº %04d".format(os.numero), L - M, 50f, dir)
             c.drawText("Página $pagina", L - M, 68f, texto(9f, cor = Color.GRAY).apply { textAlign = Paint.Align.RIGHT })

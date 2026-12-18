@@ -155,7 +155,7 @@ fun TelaOrdemServico(
 
     val numero = salva
     if (numero != null) {
-        OsSalva(servidor.ordens(sessao).first { it.numero == numero }, sessao.empresaNome, voltar, novaOs = { limpar() })
+        OsSalva(servidor.ordens(sessao).first { it.numero == numero }, sessao, voltar, novaOs = { limpar() })
         return
     }
 
@@ -453,11 +453,11 @@ fun Assinatura(
 }
 
 @Composable
-private fun OsSalva(os: OrdemServico, empresa: String, voltar: () -> Unit, novaOs: () -> Unit) {
+private fun OsSalva(os: OrdemServico, sessao: Sessao, voltar: () -> Unit, novaOs: () -> Unit) {
     TelaComVoltar("Ordem de serviço salva", voltar) {
         DetalheOs(os)
         Spacer(Modifier.height(12.dp))
-        BotoesPdf(os, empresa)
+        BotoesPdf(os, sessao)
         Spacer(Modifier.height(12.dp))
         Button(onClick = novaOs, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Nova ordem de serviço") }
         OutlinedButton(onClick = voltar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

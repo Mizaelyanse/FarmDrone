@@ -70,6 +70,7 @@ fun App() {
                 sessao = s,
                 voltar = voltar,
                 abrirEquipe = { ir(Tela.Equipe) },
+                trocarLogo = { servidor.definirLogo(s, it) },
                 sair = {
                     servidor.sair()
                     estados.removeState(Tela.OrdemServico.name)

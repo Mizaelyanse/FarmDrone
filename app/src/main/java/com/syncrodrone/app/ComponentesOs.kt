@@ -119,14 +119,15 @@ fun LinhaFotos(fotos: List<String>, remover: ((String) -> Unit)? = null) {
 
 /** Baixar o PDF (escolhe onde salvar) ou compartilhar (WhatsApp, e-mail...). */
 @Composable
-fun BotoesPdf(os: OrdemServico, empresa: String) {
+fun BotoesPdf(os: OrdemServico, sessao: Sessao) {
+    val empresa = sessao.empresaNome
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
     val salvarComo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) escopo.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    ctx.contentResolver.openOutputStream(uri)!!.use { Pdf.escrever(ctx, os, empresa, it) }
+                    ctx.contentResolver.openOutputStream(uri)!!.use { Pdf.escrever(ctx, os, empresa, it, sessao.empresa) }
                 }.isSuccess
             }
             Toast.makeText(ctx, if (ok) "PDF salvo." else "Não foi possível salvar o PDF.", Toast.LENGTH_SHORT).show()
@@ -139,7 +140,7 @@ fun BotoesPdf(os: OrdemServico, empresa: String) {
         OutlinedButton(
             onClick = {
                 escopo.launch {
-                    val f = withContext(Dispatchers.IO) { Pdf.gerarArquivo(ctx, os, empresa) }
+                    val f = withContext(Dispatchers.IO) { Pdf.gerarArquivo(ctx, os, empresa, sessao.empresa) }
                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.arquivos", f)
                     val envio = Intent(Intent.ACTION_SEND)
                         .setType("application/pdf")
@@ -151,5 +152,24 @@ fun BotoesPdf(os: OrdemServico, empresa: String) {
             },
             modifier = Modifier.weight(1f),
         ) { Text("Compartilhar") }
+    }
+}
+
+/** Logo da empresa logada; sem logo cadastrada, a da SYNCRO Drone. [versao] força recarregar após trocar. */
+@Composable
+fun LogoEmpresa(empresa: String, tamanho: Dp, modifier: Modifier = Modifier, versao: Int = 0) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, empresa, versao) {
+        value = withContext(Dispatchers.IO) { Fotos.logo(ctx, empresa) }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(b.asImageBitmap(), contentDescription = "Logo da empresa", contentScale = ContentScale.Fit, modifier = modifier.size(tamanho))
+    } else {
+        Image(
+            androidx.compose.ui.res.painterResource(R.drawable.logo),
+            contentDescription = "Logo SYNCRO Drone",
+            modifier = modifier.size(tamanho),
+        )
     }
 }
