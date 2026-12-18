@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,7 +71,13 @@ private val menus = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaInicio(sessao: Sessao, pendentes: Int, abertas: List<OrdemServico>, abrir: (Tela) -> Unit) {
+fun TelaInicio(
+    sessao: Sessao,
+    pendentes: Int,
+    abertas: List<OrdemServico>,
+    avisosNovos: Int,
+    abrir: (Tela) -> Unit,
+) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -104,6 +111,29 @@ fun TelaInicio(sessao: Sessao, pendentes: Int, abertas: List<OrdemServico>, abri
             Column {
                 Text("Olá, ${sessao.nome.substringBefore(' ')}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text("${sessao.nome} · ${sessao.papel.rotulo}", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (sessao.adm) {
+                Card(
+                    onClick = { abrir(Tela.Avisos) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (avisosNovos > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = if (avisosNovos > 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Notifications, contentDescription = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            when (avisosNovos) {
+                                0 -> "Avisos · nenhum novo"
+                                1 -> "1 aviso novo"
+                                else -> "$avisosNovos avisos novos"
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
             if (sessao.adm && pendentes > 0) {
                 Card(
@@ -264,4 +294,37 @@ fun Linha(rotulo: String, valor: String) {
         Text(valor, style = MaterialTheme.typography.bodyLarge)
     }
     HorizontalDivider()
+}
+
+/** Avisos do ADM: o que os técnicos fizeram. Toque abre a OS. */
+@Composable
+fun TelaAvisos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirOs: (Int) -> Unit) {
+    val avisos = remember { servidor.avisos(sessao.empresa).sortedByDescending { it.em } }
+    // Ao abrir a tela, todos ficam lidos
+    androidx.compose.runtime.LaunchedEffect(Unit) { servidor.marcarAvisosLidos(sessao) }
+    val dh = java.text.SimpleDateFormat("dd/MM 'às' HH:mm", java.util.Locale("pt", "BR"))
+    TelaComVoltar("Avisos", voltar) {
+        if (avisos.isEmpty()) Text("Nenhum aviso ainda. Quando um técnico registrar, mudar o status, finalizar ou entregar uma OS, aparece aqui e no celular.")
+        avisos.forEach { a ->
+            Card(
+                onClick = { abrirOs(a.numero) },
+                colors = CardDefaults.cardColors(
+                    containerColor = if (a.lido) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            a.titulo,
+                            fontWeight = if (a.lido) FontWeight.Normal else FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(dh.format(a.em), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(a.texto, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
 }

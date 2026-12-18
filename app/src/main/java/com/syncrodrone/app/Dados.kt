@@ -129,6 +129,17 @@ data class OrdemServico(
     )
 }
 
+/** Aviso para o administrador (vira notificação no celular dele). */
+data class Aviso(
+    val id: String,
+    val numero: Int,
+    val titulo: String,
+    val texto: String,
+    val em: Long,
+    val notificado: Boolean,
+    val lido: Boolean,
+)
+
 /** Erro com mensagem pronta para mostrar na tela. */
 class ErroServidor(mensagem: String) : Exception(mensagem)
 
@@ -293,6 +304,7 @@ class Servidor(context: Context) {
         )
         gravarOrdens(s, ordens(s) + nova)
         prefs.edit().putInt(K_ULTIMO + s.empresa, numero).apply()
+        avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave}. Registrada por ${s.nome}.")
         return numero
     }
 
@@ -317,6 +329,7 @@ class Servidor(context: Context) {
             )
         }
         gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
+        avisar(s, numero, "Edição aguardando confirmação", "OS nº ${"%04d".format(numero)} (${atual.cliente}) editada por ${s.nome}.")
         return !s.adm
     }
 
@@ -349,6 +362,11 @@ class Servidor(context: Context) {
             if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
             it.copy(status = status, historico = it.historico + EventoStatus(status, obs.trim(), s.nome, agora()))
         }
+        val os = ordens(s).first { it.numero == numero }
+        avisar(
+            s, numero, "OS nº %04d: ${status.rotulo}".format(numero),
+            "${os.cliente} — ${os.aeronave}" + (if (obs.isNotBlank()) ". ${obs.trim()}" else "") + " (${s.nome})",
+        )
     }
 
     /** Fecha o serviço (já assinado pelo mecânico): a OS fica Pronta para entrega. */
@@ -361,6 +379,11 @@ class Servidor(context: Context) {
                 historico = it.historico + EventoStatus(StatusOs.Pronto, "Serviço finalizado", s.nome, agora()),
             )
         }
+        val os = ordens(s).first { it.numero == numero }
+        avisar(
+            s, numero, "OS nº %04d pronta para entrega".format(numero),
+            "${os.cliente} — ${os.aeronave}. Finalizada por ${f.tecnicoNome} (${formatarHoras(f.minutosMaoDeObra)}).",
+        )
     }
 
     /** Cliente assinou na tela e retirou o drone. */
@@ -373,9 +396,55 @@ class Servidor(context: Context) {
                 historico = it.historico + EventoStatus(StatusOs.Entregue, "Retirado por ${retiradoPor.trim()}", s.nome, agora()),
             )
         }
+        avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por ${retiradoPor.trim()}. Entrega registrada por ${s.nome}.")
     }
 
     private fun agora() = System.currentTimeMillis()
+
+    // ---------- Avisos para o administrador ----------
+
+    /** O que os técnicos fazem vira aviso para o ADM (o que o próprio ADM faz, não). */
+    private fun avisar(s: Sessao, numero: Int, titulo: String, texto: String) {
+        if (s.adm) return
+        val novo = Aviso(UUID.randomUUID().toString(), numero, titulo, texto, agora(), notificado = false, lido = false)
+        gravarAvisos(s.empresa, (avisos(s.empresa) + novo).takeLast(200))
+    }
+
+    fun avisos(empresa: String): List<Aviso> {
+        val arr = JSONArray(prefs.getString(K_AVISOS + empresa, "[]"))
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            Aviso(
+                o.getString("id"), o.getInt("numero"), o.getString("titulo"), o.getString("texto"),
+                o.getLong("em"), o.getBoolean("notificado"), o.getBoolean("lido"),
+            )
+        }
+    }
+
+    /** Avisos que ainda não viraram notificação no celular do ADM; já marca como notificados. */
+    fun avisosParaNotificar(s: Sessao): List<Aviso> {
+        if (!s.adm) return emptyList()
+        val todos = avisos(s.empresa)
+        val novos = todos.filter { !it.notificado }
+        if (novos.isNotEmpty()) gravarAvisos(s.empresa, todos.map { it.copy(notificado = true) })
+        return novos
+    }
+
+    fun marcarAvisosLidos(s: Sessao) {
+        if (!s.adm) return
+        gravarAvisos(s.empresa, avisos(s.empresa).map { it.copy(lido = true, notificado = true) })
+    }
+
+    private fun gravarAvisos(empresa: String, lista: List<Aviso>) {
+        val arr = JSONArray()
+        lista.forEach {
+            arr.put(
+                JSONObject().put("id", it.id).put("numero", it.numero).put("titulo", it.titulo).put("texto", it.texto)
+                    .put("em", it.em).put("notificado", it.notificado).put("lido", it.lido),
+            )
+        }
+        prefs.edit().putString(K_AVISOS + empresa, arr.toString()).apply()
+    }
 
     private fun atualizar(s: Sessao, numero: Int, mudar: (OrdemServico) -> OrdemServico) {
         val lista = ordens(s)
@@ -676,6 +745,7 @@ class Servidor(context: Context) {
         const val K_USUARIOS = "usuarios:"
         const val K_ORDENS = "ordens:"
         const val K_ULTIMO = "ultimo_numero:"
+        const val K_AVISOS = "avisos:"
         const val S_EMPRESA = "sessao_empresa"
         const val S_USUARIO = "sessao_usuario"
     }

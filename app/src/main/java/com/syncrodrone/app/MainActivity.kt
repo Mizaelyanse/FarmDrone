@@ -1,5 +1,12 @@
 package com.syncrodrone.app
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -16,21 +23,44 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Configuracoes, Equipe }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Configuracoes, Equipe, Avisos }
 
 class MainActivity : ComponentActivity() {
+    // OS pedida pela notificação tocada
+    private val osParaAbrir = mutableStateOf<Int?>(null)
+    // Conta as voltas ao app, para checar avisos novos
+    private val retomadas = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lerIntent(intent)
         setContent {
-            TemaSyncroDrone { App() }
+            TemaSyncroDrone {
+                App(osParaAbrir.value, { osParaAbrir.value = null }, retomadas.intValue)
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        lerIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        retomadas.intValue++
+    }
+
+    private fun lerIntent(i: Intent?) {
+        val n = i?.getIntExtra(Notificacoes.EXTRA_OS, -1) ?: -1
+        if (n > 0) osParaAbrir.value = n
     }
 }
 
 @Composable
-fun App() {
+fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 0) {
     val context = LocalContext.current
     val servidor = remember { Servidor(context.applicationContext) }
     var sessao by remember { mutableStateOf(servidor.sessaoAtual()) }
@@ -47,7 +77,36 @@ fun App() {
         return
     }
 
+    // ---------- Notificações do ADM ----------
+    var avisosNovos by remember { mutableIntStateOf(0) }
+    fun checarAvisos() {
+        if (!s.adm) return
+        if (Notificacoes.permitido(context)) {
+            Notificacoes.mostrar(context, servidor.avisosParaNotificar(s), s.empresaNome)
+        }
+        avisosNovos = servidor.avisos(s.empresa).count { !it.lido }
+    }
+    val pedirPermissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { checarAvisos() }
+    LaunchedEffect(s.usuarioId) {
+        if (s.adm && Build.VERSION.SDK_INT >= 33 && !Notificacoes.permitido(context)) {
+            pedirPermissao.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(s.usuarioId, retomadas, tela) { checarAvisos() }
+
+    // Notificação tocada: abre a OS nos Registros
+    var abrirNosRegistros by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(osParaAbrir) {
+        if (osParaAbrir != null) {
+            abrirNosRegistros = osParaAbrir
+            estados.removeState(Tela.Registros.name)
+            tela = Tela.Registros
+            consumirOs()
+        }
+    }
+
     fun ir(destino: Tela) {
+        abrirNosRegistros = null
         // Voltando ao início, a OS começa limpa da próxima vez
         if (destino == Tela.Inicio) estados.removeState(Tela.OrdemServico.name)
         tela = destino
@@ -61,11 +120,17 @@ fun App() {
                 s,
                 pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
                 abertas = servidor.ordens(s).filter { it.status.aberta },
+                avisosNovos = avisosNovos,
                 abrir = { ir(it) },
             )
             Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
             Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
-            Tela.Registros -> TelaRegistros(servidor, s, voltar)
+            Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
+            Tela.Avisos -> TelaAvisos(servidor, s, voltar) { n ->
+                abrirNosRegistros = n
+                estados.removeState(Tela.Registros.name)
+                tela = Tela.Registros
+            }
             Tela.Configuracoes -> TelaConfiguracoes(
                 sessao = s,
                 voltar = voltar,

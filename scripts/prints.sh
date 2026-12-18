@@ -93,6 +93,8 @@ sleep 20
 fecha_avisos
 
 adb install -r "$APK"
+# Permite as notificações (o ADM aceitaria o pedido do app)
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell am start -n $PKG/.MainActivity
 sleep 0.5
 # Tela de abertura (aparece rápido, por isso sem esperar)
@@ -190,6 +192,8 @@ print os_entregue
 adb shell input swipe 540 1800 540 300 300; sleep 1
 adb shell input swipe 540 1800 540 300 300; sleep 1
 print os_entregue_fim
+tap "contem=Histórico desta aeronave"; sleep 2
+print historico_aeronave
 voltar
 voltar
 
@@ -230,15 +234,31 @@ tap "texto=Sair da conta"; sleep 2
 
 # ---------- Administrador ----------
 entra "oficina demo" "admin" "admin123"
-print inicio_adm_pendente
-tap "texto=1 edição de OS aguardando sua confirmação"; sleep 2
-print registros_adm_pendentes
-tap "texto=OS nº 0005 · Fazenda Boa Vista — editada por Carlos Souza"; sleep 2
+sleep 3
+print inicio_adm_avisos
+# Notificações que chegaram no celular do ADM (ícone SYNCRO)
+adb shell cmd statusbar expand-notifications
+sleep 3
+n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_notificacoes_adm.png"
+adb shell cmd statusbar collapse
+sleep 2
+tap "contem=avisos novos"; sleep 2
+print avisos_adm
+tap "texto=Edição aguardando confirmação"; sleep 3
 print edicao_pendente_adm
 tap "texto=Confirmar edição"; sleep 2
 rola_topo
 print edicao_confirmada
 voltar
+# Filtros de status e técnico nos Registros
+tap "texto=Status: todos ▾"; sleep 1
+tap "texto=Aguardando peça"; sleep 2
+print filtro_status
+tap "texto=Aguardando peça ▾"; sleep 1
+tap "texto=Todos"; sleep 1
+tap "texto=Técnico: todos ▾"; sleep 1
+tap "texto=Carlos Souza"; sleep 2
+print filtro_tecnico
 voltar
 tap "texto=Configurações"; sleep 2
 print configuracoes_adm

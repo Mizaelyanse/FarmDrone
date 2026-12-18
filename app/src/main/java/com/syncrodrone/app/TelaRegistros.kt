@@ -3,6 +3,7 @@ package com.syncrodrone.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -56,16 +59,25 @@ private fun dataHora(millis: Long) = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", 
 /** Lista das OS da empresa, separadas por mês, com busca por cliente e data. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andamento: Boolean = false) {
+fun TelaRegistros(
+    servidor: Servidor,
+    sessao: Sessao,
+    voltar: () -> Unit,
+    andamento: Boolean = false,
+    abrirInicial: Int? = null,
+) {
     var ordens by remember { mutableStateOf(servidor.ordens(sessao)) }
-    var aberta by rememberSaveable { mutableStateOf<Int?>(null) }
+    var aberta by rememberSaveable { mutableStateOf(abrirInicial) }
     // Tela aberta por cima do detalhe: "editar", "finalizar" ou "entregar"
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var mudandoStatus by remember { mutableStateOf(false) }
+    var historicoSerie by rememberSaveable { mutableStateOf<String?>(null) }
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
     var busca by rememberSaveable { mutableStateOf("") }
     var dia by rememberSaveable { mutableStateOf<Long?>(null) }
     var soPendentes by rememberSaveable { mutableStateOf(false) }
+    var filtroStatus by rememberSaveable { mutableStateOf<StatusOs?>(null) }
+    var filtroTecnico by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendoDia by remember { mutableStateOf(false) }
     var abertos by rememberSaveable { mutableStateOf(listOf<String>()) }
     var fechados by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -111,6 +123,8 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andame
             mudarStatus = { mudandoStatus = true },
             finalizar = { aviso = null; sub = "finalizar" },
             entregar = { aviso = null; sub = "entregar" },
+            historico = ordens.count { it.serie.isNotBlank() && normalizar(it.serie) == normalizar(os.serie) },
+            abrirHistorico = { historicoSerie = os.serie; aberta = null; aviso = null },
             confirmar = { servidor.confirmarEdicao(sessao, os.numero); recarregar(); aviso = "Edição confirmada." },
             recusar = { servidor.recusarEdicao(sessao, os.numero); recarregar(); aviso = "Edição recusada. A OS continua como estava." },
             excluir = { servidor.excluirOrdem(sessao, os.numero); recarregar(); aberta = null; aviso = null },
@@ -126,6 +140,13 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andame
         return
     }
 
+    val serieHist = historicoSerie
+    if (serieHist != null) {
+        BackHandler { historicoSerie = null }
+        HistoricoAeronave(serieHist, ordens, voltar = { historicoSerie = null }) { aberta = it; aviso = null }
+        return
+    }
+
     if (andamento) {
         ListaAndamento(ordens, sessao, voltar) { aberta = it; aviso = null }
         return
@@ -136,7 +157,7 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andame
         OutlinedTextField(
             value = busca,
             onValueChange = { busca = it },
-            label = { Text("Buscar cliente, aeronave ou nº") },
+            label = { Text("Buscar cliente, aeronave, série ou nº") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -163,6 +184,23 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andame
                     label = { Text("Pendentes ($pendentes)") },
                 )
             }
+        }
+        Row(
+            Modifier.padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MenuFiltro(
+                rotulo = "Status",
+                valor = filtroStatus?.rotulo,
+                opcoes = StatusOs.entries.map { it.rotulo },
+                escolher = { r -> filtroStatus = StatusOs.entries.firstOrNull { it.rotulo == r } },
+            )
+            MenuFiltro(
+                rotulo = "Técnico",
+                valor = filtroTecnico,
+                opcoes = ordens.flatMap { listOfNotNull(it.tecnicoNome, it.finalizacao?.tecnicoNome) }.distinct().sorted(),
+                escolher = { filtroTecnico = it },
+            )
         }
         Spacer(Modifier.height(8.dp))
 
@@ -195,12 +233,14 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andame
 
         // ---------- Lista por mês ----------
         val b = normalizar(busca)
-        val filtrando = b.isNotEmpty() || dia != null || soPendentes
+        val filtrando = b.isNotEmpty() || dia != null || soPendentes || filtroStatus != null || filtroTecnico != null
         val lista = ordens
             .filter { !soPendentes || it.pendente }
+            .filter { filtroStatus == null || it.status == filtroStatus }
+            .filter { t -> filtroTecnico == null || t.tecnicoNome == filtroTecnico || t.finalizacao?.tecnicoNome == filtroTecnico }
             .filter { dia == null || it.data == dia }
             .filter {
-                b.isEmpty() || listOf(it.cliente, it.aeronave, "%04d".format(it.numero))
+                b.isEmpty() || listOf(it.cliente, it.aeronave, it.serie, "%04d".format(it.numero))
                     .any { campo -> normalizar(campo).contains(b) }
             }
             .sortedWith(compareByDescending<OrdemServico> { it.data }.thenByDescending { it.numero })
@@ -368,6 +408,8 @@ private fun DetalheRegistro(
     mudarStatus: () -> Unit,
     finalizar: () -> Unit,
     entregar: () -> Unit,
+    historico: Int,
+    abrirHistorico: () -> Unit,
     confirmar: () -> Unit,
     recusar: () -> Unit,
     excluir: () -> Unit,
@@ -436,6 +478,11 @@ private fun DetalheRegistro(
                 }
             }
         }
+        if (os.serie.isNotBlank()) {
+            OutlinedButton(onClick = abrirHistorico, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text("Histórico desta aeronave ($historico OS)")
+            }
+        }
         Spacer(Modifier.height(12.dp))
         BotoesPdf(os, sessao)
         Spacer(Modifier.height(12.dp))
@@ -474,4 +521,60 @@ private fun mudancas(a: OrdemServico, b: OrdemServico): List<String> {
     if (a.tecnicoNome != b.tecnicoNome) l += "Mecânico: ${a.tecnicoNome} → ${b.tecnicoNome}"
     if (l.isEmpty()) l += "Nenhum campo alterado (apenas nova assinatura)"
     return l
+}
+
+/** Botão que abre a lista de opções de um filtro ("Todos" limpa). */
+@Composable
+private fun MenuFiltro(rotulo: String, valor: String?, opcoes: List<String>, escolher: (String?) -> Unit) {
+    var aberto by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = valor != null,
+            onClick = { aberto = true },
+            label = { Text(if (valor == null) "$rotulo: todos ▾" else "$valor ▾") },
+        )
+        DropdownMenu(expanded = aberto, onDismissRequest = { aberto = false }) {
+            DropdownMenuItem(text = { Text("Todos") }, onClick = { escolher(null); aberto = false })
+            opcoes.forEach { o ->
+                DropdownMenuItem(text = { Text(o) }, onClick = { escolher(o); aberto = false })
+            }
+        }
+    }
+}
+
+/** Tudo o que já foi feito numa aeronave, pelo nº de série. */
+@Composable
+private fun HistoricoAeronave(serie: String, todas: List<OrdemServico>, voltar: () -> Unit, abrir: (Int) -> Unit) {
+    val lista = todas.filter { normalizar(it.serie) == normalizar(serie) }.sortedByDescending { it.data }
+    TelaComVoltar("Histórico da aeronave", voltar) {
+        val ultima = lista.firstOrNull()
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(ultima?.aeronave ?: "", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Nº de série: $serie")
+                Text("Cliente: ${lista.map { it.cliente }.distinct().joinToString(", ")}")
+            }
+        }
+        val minutos = lista.sumOf { it.finalizacao?.minutosMaoDeObra ?: 0 }
+        val pecas = (lista.flatMap { it.pecas } + lista.flatMap { it.finalizacao?.pecasExtras ?: emptyList() })
+            .groupBy { normalizar(it.nome) }
+            .map { (_, l) -> Peca(l.first().nome, l.sumOf { it.quantidade }) }
+            .sortedByDescending { it.quantidade }
+        Spacer(Modifier.height(12.dp))
+        Item(
+            "Resumo",
+            "${lista.size} OS · ${lista.count { it.tipo == TipoManutencao.Preventiva }} preventivas · " +
+                "${lista.count { it.tipo == TipoManutencao.Corretiva }} corretivas\n" +
+                "Mão de obra total: ${formatarHoras(minutos)}",
+        )
+        if (pecas.isNotEmpty()) {
+            Item("Peças já trocadas nesta aeronave", pecas.joinToString("\n") { "${it.quantidade}× ${it.nome}" })
+        }
+        Titulo("Ordens de serviço")
+        lista.forEach { o -> CartaoOs(o) { abrir(o.numero) } }
+        Spacer(Modifier.height(24.dp))
+    }
 }

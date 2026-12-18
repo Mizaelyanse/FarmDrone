@@ -1,6 +1,6 @@
 """Acha um elemento na tela do emulador e imprime o centro "x y".
 
-Uso: python3 ui.py arquivo.xml texto=ON | desc=Ligar | item=0
+Uso: python3 ui.py arquivo.xml texto=ON | contem=parte do texto | desc=Ligar | item=0
 """
 import re
 import sys
@@ -28,8 +28,8 @@ if kind == "item":
     sys.exit(1)
 
 for node in root.iter("node"):
-    attr = node.get("text" if kind == "texto" else "content-desc", "")
-    if attr == value or (kind == "desc" and value in attr):
+    attr = node.get("content-desc" if kind == "desc" else "text", "")
+    if (kind == "texto" and attr == value) or (kind in ("desc", "contem") and value in attr):
         print(center(node))
         sys.exit(0)
 sys.exit(1)
