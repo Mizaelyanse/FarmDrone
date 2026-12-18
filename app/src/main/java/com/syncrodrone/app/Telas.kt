@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -79,6 +81,8 @@ private val menus = listOf(
     ItemMenu(Tela.Andamento, "OS em andamento", "Drones na oficina e o que falta", Icons.Filled.Build),
     ItemMenu(Tela.Registros, "Registros", "Arquivo de todas as OS por ano e mês", Icons.AutoMirrored.Filled.List),
     ItemMenu(Tela.Graficos, "Gráficos", "Como estão as manutenções (só ADM)", IconeGrafico),
+    ItemMenu(Tela.Estoque, "Estoque", "Peças de cada unidade (plugin)", Icons.Filled.ShoppingCart),
+    ItemMenu(Tela.Plugins, "Plugins", "Recursos extras da SYNCRO Drone", Icons.Filled.Star),
     ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
 )
 
@@ -89,6 +93,7 @@ fun TelaInicio(
     pendentes: Int,
     abertas: List<OrdemServico>,
     avisosNovos: Int,
+    estoqueAtivo: Boolean,
     abrir: (Tela) -> Unit,
 ) {
     Scaffold(
@@ -162,7 +167,13 @@ fun TelaInicio(
                     )
                 }
             }
-            menus.filter { it.tela != Tela.Graficos || sessao.adm }.forEach { item ->
+            menus.filter {
+                when (it.tela) {
+                    Tela.Graficos, Tela.Plugins -> sessao.adm
+                    Tela.Estoque -> estoqueAtivo
+                    else -> true
+                }
+            }.forEach { item ->
                 Card(
                     onClick = { abrir(item.tela) },
                     colors = CardDefaults.cardColors(

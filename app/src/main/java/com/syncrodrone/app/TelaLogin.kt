@@ -188,8 +188,10 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                     )
                     listOf(
                         Triple("Oficina Demo", "admin", "admin123") to "Administrador",
-                        Triple("Oficina Demo", "carlos", "carlos123") to "Técnico",
+                        Triple("Oficina Demo", "carlos", "carlos123") to "Técnico Ribeirão Preto",
+                        Triple("Oficina Demo", "marcos", "marcos123") to "Técnico Uberaba",
                         Triple("Outra Oficina", "admin", "outra123") to "Administrador",
+                        Triple("SYNCRO Drone", "suporte", "syncro123") to "Suporte (aprova plugins)",
                     ).forEach { (conta, perfil) ->
                         OutlinedButton(
                             onClick = {

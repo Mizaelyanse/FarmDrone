@@ -89,6 +89,9 @@ fun TelaFinalizar(
     var assinando by remember { mutableStateOf(false) }
 
     val assinantes = remember { servidor.assinantes(sessao) }
+    val estoqueUnidade = remember {
+        if (servidor.pluginAtivo(sessao.empresa, "estoque")) servidor.estoqueDaUnidade(sessao.empresa, os.unidadeId) else null
+    }
     val tecnico = assinantes.firstOrNull { it.nome.equals(mecanico.trim(), ignoreCase = true) }
     val preventiva = os.tipo == TipoManutencao.Preventiva
     val totalMin = (horas.toIntOrNull() ?: 0) * 60 + (minutos.toIntOrNull() ?: 0)
@@ -176,7 +179,7 @@ fun TelaFinalizar(
             }
             if (!semExtras) {
                 extras.forEachIndexed { i, p ->
-                    LinhaPeca(i, p, podeRemover = true, mudar = { extras[i] = it }, remover = { extras.removeAt(i) })
+                    LinhaPeca(i, p, podeRemover = true, mudar = { extras[i] = it }, remover = { extras.removeAt(i) }, estoque = estoqueUnidade)
                 }
                 OutlinedButton(onClick = { extras.add(Peca("", 1)) }) {
                     Icon(Icons.Filled.Add, contentDescription = null)
@@ -214,6 +217,9 @@ fun TelaFinalizar(
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista."
                         else -> null
                     }
+                    if (erro == null && !semExtras) {
+                        erro = try { servidor.conferirPecas(sessao, os.unidadeId, extras.toList()); null } catch (e: ErroServidor) { e.message }
+                    }
                     if (erro == null) assinando = true
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp),
@@ -229,7 +235,7 @@ fun TelaFinalizar(
             cancelar = { assinando = false },
             assinado = {
                 assinando = false
-                servidor.finalizar(
+                try { servidor.finalizar(
                     sessao, os.numero,
                     Finalizacao(
                         servicoExecutado = servico.trim(),
@@ -245,6 +251,7 @@ fun TelaFinalizar(
                     ),
                 )
                 finalizado()
+                } catch (e: ErroServidor) { erro = e.message }
             },
         )
     }

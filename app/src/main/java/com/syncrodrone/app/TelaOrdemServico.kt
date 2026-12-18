@@ -124,6 +124,10 @@ fun TelaOrdemServico(
     }
     // Histórico da empresa, para os alertas automáticos enquanto preenche
     val historicoEmpresa = remember { servidor.ordens(sessao) }
+    // Plugin Estoque: as peças vêm do estoque da unidade da OS
+    val comEstoque = remember { servidor.pluginAtivo(sessao.empresa, "estoque") }
+    val unidadeDaOs = editando?.unidadeId ?: unidadeId
+    val estoqueUnidade = remember(unidadeDaOs) { if (comEstoque) servidor.estoqueDaUnidade(sessao.empresa, unidadeDaOs) else null }
     val fotos = rememberSaveable(
         saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() }),
     ) { mutableStateListOf() }
@@ -260,6 +264,12 @@ fun TelaOrdemServico(
             }
 
             Titulo("Peças trocadas")
+            if (comEstoque) {
+                Text(
+                    "Plugin Estoque: escolha as peças do estoque da unidade. A baixa é automática ao salvar.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Row(Modifier.clickable { semPecas = !semPecas }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = semPecas, onCheckedChange = { semPecas = it })
                 Text("Nenhuma peça trocada na entrada")
@@ -272,6 +282,7 @@ fun TelaOrdemServico(
                         podeRemover = pecas.size > 1,
                         mudar = { pecas[i] = it },
                         remover = { pecas.removeAt(i) },
+                        estoque = estoqueUnidade,
                     )
                 }
                 OutlinedButton(onClick = { pecas.add(Peca("", 1)) }) {
@@ -340,6 +351,14 @@ fun TelaOrdemServico(
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista de técnicos cadastrados."
                         else -> null
                     }
+                    if (erro == null && !semPecas) {
+                        erro = try {
+                            servidor.conferirPecas(sessao, unidadeDaOs, pecas.toList(), devolvidas = editando?.pecas ?: emptyList())
+                            null
+                        } catch (e: ErroServidor) {
+                            e.message
+                        }
+                    }
                     if (erro == null) assinando = true
                 },
                 modifier = Modifier
@@ -398,8 +417,12 @@ fun TelaOrdemServico(
                         assinadaEm = System.currentTimeMillis(),
                         fotos = fotos.toList(),
                     )
-                if (editando == null) salva = servidor.salvarOrdem(sessao, os)
-                else aoEditar(servidor.editarOrdem(sessao, editando.numero, os))
+                try {
+                    if (editando == null) salva = servidor.salvarOrdem(sessao, os)
+                    else aoEditar(servidor.editarOrdem(sessao, editando.numero, os))
+                } catch (e: ErroServidor) {
+                    erro = e.message
+                }
             },
         )
     }
@@ -422,16 +445,21 @@ fun LinhaPeca(
     podeRemover: Boolean,
     mudar: (Peca) -> Unit,
     remover: () -> Unit,
+    estoque: List<ItemEstoque>? = null, // plugin Estoque ativo: só peças abastecidas
 ) {
     val n = indice + 1
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = peca.nome,
-            onValueChange = { mudar(peca.copy(nome = it)) },
-            label = { Text("Peça $n") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-        )
+        if (estoque != null) {
+            CampoPecaEstoque("Peça $n", peca.nome, estoque, { mudar(peca.copy(nome = it)) }, Modifier.weight(1f))
+        } else {
+            OutlinedTextField(
+                value = peca.nome,
+                onValueChange = { mudar(peca.copy(nome = it)) },
+                label = { Text("Peça $n") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
         // Quantidade de unidades trocadas
         IconButton(
             onClick = { if (peca.quantidade > 1) mudar(peca.copy(quantidade = peca.quantidade - 1)) },
@@ -449,8 +477,9 @@ fun LinhaPeca(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = 24.dp),
         )
+        val disponivel = estoque?.firstOrNull { normalizar(it.nome) == normalizar(peca.nome) }?.quantidade
         IconButton(
-            onClick = { mudar(peca.copy(quantidade = peca.quantidade + 1)) },
+            onClick = { if (disponivel == null || peca.quantidade < disponivel) mudar(peca.copy(quantidade = peca.quantidade + 1)) },
             modifier = Modifier.size(40.dp),
         ) { Icon(Icons.Filled.Add, contentDescription = "Mais uma unidade da peça $n") }
         if (podeRemover) {

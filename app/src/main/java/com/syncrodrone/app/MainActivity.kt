@@ -23,7 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Configuracoes, Equipe, Avisos }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Estoque, Plugins, Configuracoes, Equipe, Avisos }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -77,6 +77,17 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         return
     }
 
+    // Suporte SYNCRO Drone: só a tela de pedidos de plugins (prévia do nosso painel)
+    if (s.suporte) {
+        TelaSuporte(servidor, s) {
+            servidor.sair()
+            sessao = null
+        }
+        return
+    }
+    var versaoPlugins by remember { mutableIntStateOf(0) }
+    val estoqueAtivo = remember(versaoPlugins, tela) { servidor.pluginAtivo(s.empresa, "estoque") }
+
     // ---------- Notificações do ADM ----------
     var avisosNovos by remember { mutableIntStateOf(0) }
     fun checarAvisos() {
@@ -122,12 +133,15 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
                 abertas = servidor.ordens(s).filter { it.status.aberta },
                 avisosNovos = avisosNovos,
+                estoqueAtivo = estoqueAtivo,
                 abrir = { ir(it) },
             )
             Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
             Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
             Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
             Tela.Graficos -> TelaGraficos(servidor, s, voltar)
+            Tela.Plugins -> TelaPlugins(servidor, s, voltar) { versaoPlugins++ }
+            Tela.Estoque -> TelaEstoque(servidor, s, voltar)
             Tela.Avisos -> TelaAvisos(servidor, s, voltar) { n ->
                 abrirNosRegistros = n
                 estados.removeState(Tela.Registros.name)

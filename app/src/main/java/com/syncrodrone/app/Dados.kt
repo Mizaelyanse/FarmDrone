@@ -12,7 +12,7 @@ import javax.crypto.spec.PBEKeySpec
 
 // ======================= Modelos =======================
 
-enum class Papel(val rotulo: String) { ADM("Administrador"), TECNICO("Técnico") }
+enum class Papel(val rotulo: String) { ADM("Administrador"), TECNICO("Técnico"), SUPORTE("Suporte SYNCRO Drone") }
 
 data class Empresa(val codigo: String, val nome: String, val ativa: Boolean)
 
@@ -42,6 +42,7 @@ data class Sessao(
     val unidadeId: String = "",
 ) {
     val adm get() = papel == Papel.ADM
+    val suporte get() = papel == Papel.SUPORTE
 }
 
 data class Peca(val nome: String, val quantidade: Int)
@@ -189,7 +190,12 @@ class Servidor(context: Context) {
     private val prefs = context.getSharedPreferences("servidor_teste", Context.MODE_PRIVATE)
 
     init {
-        if (!prefs.getBoolean("semeado", false)) semear()
+        // Modo de teste: quando a estrutura dos dados muda, os dados de exemplo são recriados
+        if (prefs.getInt("versao_dados", 0) < VERSAO_DADOS) {
+            prefs.edit().clear().apply()
+            semear()
+            prefs.edit().putInt("versao_dados", VERSAO_DADOS).apply()
+        }
     }
 
     // ---------- Login ----------
@@ -268,6 +274,206 @@ class Servidor(context: Context) {
             novo = novo.copy(sal = sal, hash = hash)
         }
         salvarUsuarios(s.empresa, lista.map { if (it.id == id) novo else it })
+    }
+
+    // ---------- Plugins ----------
+
+    fun statusPlugin(empresa: String, plugin: String): StatusPlugin {
+        val o = JSONObject(prefs.getString(K_PLUGINS + empresa, "{}"))
+        return runCatching { StatusPlugin.valueOf(o.optString(plugin)) }.getOrDefault(StatusPlugin.Disponivel)
+    }
+
+    fun pluginAtivo(empresa: String, plugin: String) = statusPlugin(empresa, plugin) == StatusPlugin.Ativo
+
+    private fun definirStatusPlugin(empresa: String, plugin: String, st: StatusPlugin) {
+        val o = JSONObject(prefs.getString(K_PLUGINS + empresa, "{}")).put(plugin, st.name)
+        prefs.edit().putString(K_PLUGINS + empresa, o.toString()).apply()
+    }
+
+    /** ADM: "tenho interesse" — o pedido vai para a SYNCRO Drone. */
+    fun pedirPlugin(s: Sessao, plugin: String) {
+        exigeAdm(s)
+        if (PLUGINS.none { it.id == plugin && it.pronto }) throw ErroServidor("Esse plugin ainda não está disponível.")
+        if (statusPlugin(s.empresa, plugin) == StatusPlugin.Ativo) return
+        definirStatusPlugin(s.empresa, plugin, StatusPlugin.Pendente)
+        val lista = pedidos().filterNot { it.empresa == s.empresa && it.plugin == plugin } +
+            PedidoPlugin(s.empresa, s.empresaNome, plugin, StatusPlugin.Pendente, s.nome, agora(), "", 0)
+        gravarPedidos(lista)
+    }
+
+    fun pedidos(): List<PedidoPlugin> {
+        val arr = JSONArray(prefs.getString(K_PEDIDOS, "[]"))
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            PedidoPlugin(
+                o.getString("empresa"), o.getString("empresaNome"), o.getString("plugin"),
+                StatusPlugin.valueOf(o.getString("status")), o.getString("pedidoPor"), o.getLong("em"),
+                o.optString("respondidoPor"), o.optLong("respondidoEm"),
+            )
+        }.sortedByDescending { it.em }
+    }
+
+    /** Suporte SYNCRO aprova ou recusa; aprovado, o menu do plugin aparece para a empresa. */
+    fun responderPedido(s: Sessao, empresa: String, plugin: String, aprovar: Boolean) {
+        if (!s.suporte) throw ErroServidor("Só o suporte SYNCRO Drone libera plugins.")
+        val st = if (aprovar) StatusPlugin.Ativo else StatusPlugin.Recusado
+        definirStatusPlugin(empresa, plugin, st)
+        gravarPedidos(pedidos().map {
+            if (it.empresa == empresa && it.plugin == plugin && it.status == StatusPlugin.Pendente)
+                it.copy(status = st, respondidoPor = s.nome, respondidoEm = agora()) else it
+        })
+        val nome = PLUGINS.first { it.id == plugin }.nome
+        novoAviso(
+            empresa, 0,
+            if (aprovar) "Plugin liberado: $nome" else "Plugin não liberado: $nome",
+            if (aprovar) "A SYNCRO Drone liberou o plugin. O menu já está disponível."
+            else "Fale com a SYNCRO Drone para saber mais.",
+        )
+    }
+
+    private fun gravarPedidos(lista: List<PedidoPlugin>) {
+        val arr = JSONArray()
+        lista.forEach {
+            arr.put(
+                JSONObject().put("empresa", it.empresa).put("empresaNome", it.empresaNome).put("plugin", it.plugin)
+                    .put("status", it.status.name).put("pedidoPor", it.pedidoPor).put("em", it.em)
+                    .put("respondidoPor", it.respondidoPor).put("respondidoEm", it.respondidoEm),
+            )
+        }
+        prefs.edit().putString(K_PEDIDOS, arr.toString()).apply()
+    }
+
+    // ---------- Plugin Estoque ----------
+
+    fun estoque(empresa: String): List<ItemEstoque> {
+        val arr = JSONArray(prefs.getString(K_ESTOQUE + empresa, "[]"))
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            ItemEstoque(o.getString("id"), o.getString("unidade"), o.getString("nome"), o.getInt("qtd"), o.getInt("min"))
+        }.sortedBy { it.nome.lowercase() }
+    }
+
+    fun estoqueDaUnidade(empresa: String, unidadeId: String) = estoque(empresa).filter { it.unidadeId == unidadeId }
+
+    fun movimentos(empresa: String): List<Movimento> {
+        val arr = JSONArray(prefs.getString(K_MOVIMENTOS + empresa, "[]"))
+        return (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            Movimento(
+                o.getString("id"), o.getString("item"), o.getString("nome"), o.getString("unidade"), o.getString("tipo"),
+                o.getInt("qtd"), o.getInt("saldo"), o.optString("obs"), o.getString("por"), o.getLong("em"), o.optInt("os"),
+            )
+        }.sortedByDescending { it.em }
+    }
+
+    /** Peça nova no estoque da unidade, já com a primeira entrada. */
+    fun criarItemEstoque(s: Sessao, unidadeId: String, nome: String, quantidade: Int, minimo: Int) {
+        exigeEstoque(s)
+        val n = nome.trim()
+        if (n.length < 2) throw ErroServidor("Digite o nome da peça.")
+        if (unidade(s.empresa, unidadeId) == null) throw ErroServidor("Escolha a unidade.")
+        if (quantidade <= 0) throw ErroServidor("Informe a quantidade que está entrando.")
+        if (minimo < 0) throw ErroServidor("Estoque mínimo inválido.")
+        val itens = estoque(s.empresa)
+        if (itens.any { it.unidadeId == unidadeId && normalizar(it.nome) == normalizar(n) })
+            throw ErroServidor("Essa peça já existe no estoque da unidade. Use \"Entrada\" nela.")
+        val item = ItemEstoque(UUID.randomUUID().toString(), unidadeId, n, quantidade, minimo)
+        gravarEstoque(s.empresa, itens + item)
+        registrarMovimento(s, item, "Entrada", quantidade, quantidade, "Cadastro da peça", 0)
+    }
+
+    /** Entrada de peças (compra, chegada de encomenda...). */
+    fun entradaEstoque(s: Sessao, itemId: String, quantidade: Int, obs: String) {
+        exigeEstoque(s)
+        if (quantidade <= 0) throw ErroServidor("Informe a quantidade que está entrando.")
+        if (obs.isBlank()) throw ErroServidor("Informe a origem (nota, fornecedor...).")
+        mexerEstoque(s, itemId, quantidade, "Entrada", obs.trim(), 0)
+    }
+
+    /** ADM corrige o saldo (contagem física), com motivo. */
+    fun ajustarEstoque(s: Sessao, itemId: String, novoSaldo: Int, motivo: String) {
+        exigeEstoque(s)
+        exigeAdm(s)
+        if (novoSaldo < 0) throw ErroServidor("Saldo inválido.")
+        if (motivo.isBlank()) throw ErroServidor("Informe o motivo do ajuste.")
+        val item = estoque(s.empresa).firstOrNull { it.id == itemId } ?: throw ErroServidor("Peça não encontrada.")
+        mexerEstoque(s, itemId, novoSaldo - item.quantidade, "Ajuste", motivo.trim(), 0)
+    }
+
+    fun definirMinimo(s: Sessao, itemId: String, minimo: Int) {
+        exigeEstoque(s)
+        exigeAdm(s)
+        if (minimo < 0) throw ErroServidor("Estoque mínimo inválido.")
+        gravarEstoque(s.empresa, estoque(s.empresa).map { if (it.id == itemId) it.copy(minimo = minimo) else it })
+    }
+
+    /** Confere se as peças existem e há saldo na unidade (antes de assinar). */
+    fun conferirPecas(s: Sessao, unidadeId: String, pecas: List<Peca>, devolvidas: List<Peca> = emptyList()) {
+        if (!pluginAtivo(s.empresa, "estoque")) return
+        val itens = estoqueDaUnidade(s.empresa, unidadeId)
+        val voltam = devolvidas.groupBy { normalizar(it.nome) }.mapValues { (_, l) -> l.sumOf { it.quantidade } }
+        pecas.groupBy { normalizar(it.nome) }.forEach { (chave, l) ->
+            val item = itens.firstOrNull { normalizar(it.nome) == chave }
+                ?: throw ErroServidor("\"${l.first().nome}\" não está no estoque desta unidade.")
+            val precisa = l.sumOf { it.quantidade }
+            if (precisa > item.quantidade + (voltam[chave] ?: 0))
+                throw ErroServidor("Só há ${item.quantidade} de \"${item.nome}\" no estoque desta unidade.")
+        }
+    }
+
+    /** Baixa (ou devolução) das peças de uma OS, quando o plugin está ativo. */
+    private fun movimentarPecasOs(s: Sessao, numero: Int, unidadeId: String, sai: List<Peca>, volta: List<Peca>) {
+        if (!pluginAtivo(s.empresa, "estoque")) return
+        val itens = estoqueDaUnidade(s.empresa, unidadeId)
+        fun total(l: List<Peca>) = l.groupBy { normalizar(it.nome) }.mapValues { (_, x) -> x.sumOf { it.quantidade } }
+        val saiT = total(sai)
+        val voltaT = total(volta)
+        (saiT.keys + voltaT.keys).forEach { chave ->
+            val delta = (voltaT[chave] ?: 0) - (saiT[chave] ?: 0)
+            if (delta == 0) return@forEach
+            val item = itens.firstOrNull { normalizar(it.nome) == chave } ?: return@forEach
+            mexerEstoque(
+                s, item.id, delta, if (delta < 0) "Saída" else "Devolução",
+                "OS nº %04d".format(numero), numero,
+            )
+        }
+    }
+
+    private fun mexerEstoque(s: Sessao, itemId: String, delta: Int, tipo: String, obs: String, numeroOs: Int) {
+        val itens = estoque(s.empresa)
+        val item = itens.firstOrNull { it.id == itemId } ?: throw ErroServidor("Peça não encontrada.")
+        val saldo = item.quantidade + delta
+        if (saldo < 0) throw ErroServidor("Saldo insuficiente de \"${item.nome}\".")
+        gravarEstoque(s.empresa, itens.map { if (it.id == itemId) it.copy(quantidade = saldo) else it })
+        registrarMovimento(s, item, tipo, delta, saldo, obs, numeroOs)
+        if (delta < 0 && saldo <= item.minimo) {
+            novoAviso(
+                s.empresa, numeroOs, "Estoque baixo: ${item.nome}",
+                "Restam $saldo na unidade ${unidade(s.empresa, item.unidadeId)?.nome} (mínimo ${item.minimo}).",
+            )
+        }
+    }
+
+    private fun registrarMovimento(s: Sessao, item: ItemEstoque, tipo: String, qtd: Int, saldo: Int, obs: String, os: Int) {
+        val arr = JSONArray(prefs.getString(K_MOVIMENTOS + s.empresa, "[]"))
+        arr.put(
+            JSONObject().put("id", UUID.randomUUID().toString()).put("item", item.id).put("nome", item.nome)
+                .put("unidade", item.unidadeId).put("tipo", tipo).put("qtd", qtd).put("saldo", saldo)
+                .put("obs", obs).put("por", s.nome).put("em", agora()).put("os", os),
+        )
+        prefs.edit().putString(K_MOVIMENTOS + s.empresa, arr.toString()).apply()
+    }
+
+    private fun gravarEstoque(empresa: String, lista: List<ItemEstoque>) {
+        val arr = JSONArray()
+        lista.forEach {
+            arr.put(JSONObject().put("id", it.id).put("unidade", it.unidadeId).put("nome", it.nome).put("qtd", it.quantidade).put("min", it.minimo))
+        }
+        prefs.edit().putString(K_ESTOQUE + empresa, arr.toString()).apply()
+    }
+
+    private fun exigeEstoque(s: Sessao) {
+        if (!pluginAtivo(s.empresa, "estoque")) throw ErroServidor("O plugin Estoque não está ativo para esta empresa.")
     }
 
     // ---------- Unidades ----------
@@ -373,6 +579,7 @@ class Servidor(context: Context) {
     fun salvarOrdem(s: Sessao, os: OrdemServico): Int {
         val numero = prefs.getInt(K_ULTIMO + s.empresa, 0) + 1
         val unidade = unidade(s.empresa, os.unidadeId) ?: throw ErroServidor("Escolha a unidade.")
+        conferirPecas(s, unidade.id, os.pecas)
         val todas = ordens(s)
         val alertas = Inteligencia.analisar(os.serie, os.aeronave, os.categoria, os.pecas, todas)
         val nova = os.copy(
@@ -384,6 +591,7 @@ class Servidor(context: Context) {
         )
         gravarOrdens(s, todas + nova)
         prefs.edit().putInt(K_ULTIMO + s.empresa, numero).apply()
+        movimentarPecasOs(s, numero, unidade.id, sai = os.pecas, volta = emptyList())
         avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} (${unidade.nome}). Registrada por ${s.nome}.")
         // Alertas de reincidência vão para o ADM mesmo quando ele registrou
         alertas.filter { it.avisarAdm }.forEach {
@@ -400,6 +608,7 @@ class Servidor(context: Context) {
         val agora = System.currentTimeMillis()
         val lista = ordens(s)
         val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+        conferirPecas(s, atual.unidadeId, editada.pecas, devolvidas = atual.pecas)
         val nova = if (s.adm) {
             atual.comEntradaDe(editada).copy(
                 versoes = atual.versoes + atual.retrato(),
@@ -414,6 +623,7 @@ class Servidor(context: Context) {
             )
         }
         gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
+        if (s.adm) movimentarPecasOs(s, numero, atual.unidadeId, sai = editada.pecas, volta = atual.pecas)
         avisar(s, numero, "Edição aguardando confirmação", "OS nº ${"%04d".format(numero)} (${atual.cliente}) editada por ${s.nome}.")
         return !s.adm
     }
@@ -424,12 +634,14 @@ class Servidor(context: Context) {
         val lista = ordens(s)
         val atual = lista.firstOrNull { it.numero == numero } ?: return
         val p = atual.proposta ?: return
+        conferirPecas(s, atual.unidadeId, p.pecas, devolvidas = atual.pecas)
         val aplicada = atual.comEntradaDe(p).copy(
             versoes = atual.versoes + atual.retrato(),
             editadaPorNome = atual.propostaPorNome, editadaEm = atual.propostaEm,
             confirmadaPorNome = s.nome, proposta = null, propostaPorNome = "", propostaEm = 0,
         )
         gravarOrdens(s, lista.map { if (it.numero == numero) aplicada else it })
+        movimentarPecasOs(s, numero, atual.unidadeId, sai = p.pecas, volta = atual.pecas)
     }
 
     /** ADM descarta a edição pendente: a OS continua como estava. */
@@ -458,6 +670,8 @@ class Servidor(context: Context) {
 
     /** Fecha o serviço (já assinado pelo mecânico): a OS fica Pronta para entrega. */
     fun finalizar(s: Sessao, numero: Int, f: Finalizacao) {
+        val antes = ordens(s).firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+        conferirPecas(s, antes.unidadeId, f.pecasExtras)
         atualizar(s, numero) {
             if (it.status == StatusOs.Entregue) throw ErroServidor("Essa OS já foi entregue.")
             it.copy(
@@ -466,6 +680,7 @@ class Servidor(context: Context) {
                 historico = it.historico + EventoStatus(StatusOs.Pronto, "Serviço finalizado", s.nome, agora()),
             )
         }
+        movimentarPecasOs(s, numero, antes.unidadeId, sai = f.pecasExtras, volta = emptyList())
         val os = ordens(s).first { it.numero == numero }
         avisar(
             s, numero, "OS nº %04d pronta para entrega".format(numero),
@@ -726,6 +941,13 @@ class Servidor(context: Context) {
             senhas = listOf("outra123"),
             unidadeDe = listOf(-1),
         )
+        // Nós (suporte SYNCRO Drone): aprova os plugins. Depois isso vai para o painel web.
+        empresa(
+            "SYNCRO Drone", emptyList(),
+            Triple("suporte", "Suporte SYNCRO Drone", Papel.SUPORTE),
+            senhas = listOf("syncro123"),
+            unidadeDe = listOf(-1),
+        )
         prefs.edit().putString(K_EMPRESAS, empresas.toString()).putBoolean("semeado", true).apply()
         semearOrdens(empresas.getJSONObject("oficinademo").getString("nome"))
         logoExemplo("oficinademo")
@@ -958,6 +1180,11 @@ class Servidor(context: Context) {
         const val K_AVISOS = "avisos:"
         const val K_UNIDADES = "unidades:"
         const val K_ATRASOS = "atrasos_avisados:"
+        const val K_PLUGINS = "plugins:"
+        const val VERSAO_DADOS = 3
+        const val K_PEDIDOS = "pedidos_plugins"
+        const val K_ESTOQUE = "estoque:"
+        const val K_MOVIMENTOS = "movimentos:"
         const val S_EMPRESA = "sessao_empresa"
         const val S_USUARIO = "sessao_usuario"
     }

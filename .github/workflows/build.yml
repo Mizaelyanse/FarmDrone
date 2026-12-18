@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     # Todos os ramos, menos o ramo "prints" (só guarda as imagens)
-    branches-ignore: [ prints ]
+    branches-ignore: [ prints, prints-plugins ]
 
 jobs:
   build:
@@ -97,3 +97,71 @@ jobs:
           git add .
           git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Prints ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" prints
+
+  prints-plugins:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: syncro-drone-apk
+          path: apk
+
+      - name: Ativar aceleração do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Tirar prints no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/prints_plugins.sh apk/app-debug.apk prints
+
+      # Primeira página do PDF de exemplo vira imagem, para conferir junto dos prints
+      - name: PDF em imagem
+        if: always()
+        run: |
+          for f in prints/OS-*.pdf; do
+            [ -f "$f" ] || continue
+            sudo apt-get install -y -qq poppler-utils > /dev/null
+            pdftoppm -png -r 100 -f 1 -l 2 "$f" "prints/zz_pdf_$(basename "$f" .pdf)"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prints-plugins
+          path: prints
+
+      # Publica os prints no ramo "prints" para ver direto no navegador
+      - name: Publicar prints no ramo prints-plugins
+        if: always()
+        run: |
+          cd prints
+          {
+            echo "# Prints dos plugins do SYNCRO Drone"
+            echo
+            echo "Versão: \`${GITHUB_SHA::7}\` (ramo ${GITHUB_REF_NAME}) — $(date -u '+%d/%m/%Y %H:%M') UTC"
+            echo
+            if [ -s erros.txt ]; then echo "Erros do app: [erros.txt](erros.txt)"; echo; fi
+            for f in *.png; do
+              echo "### ${f%.png}"
+              echo "<img src=\"$f\" width=\"300\">"
+              echo
+            done
+          } > README.md
+          git init -q -b prints-plugins
+          git add .
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Prints ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" prints-plugins

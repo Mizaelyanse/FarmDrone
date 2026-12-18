@@ -140,7 +140,13 @@ fun TelaRegistros(
             entregar = { aviso = null; sub = "entregar" },
             historico = ordens.count { it.serie.isNotBlank() && normalizar(it.serie) == normalizar(os.serie) },
             abrirHistorico = { historicoSerie = os.serie; aberta = null; aviso = null },
-            confirmar = { servidor.confirmarEdicao(sessao, os.numero); recarregar(); aviso = "Edição confirmada." },
+            confirmar = {
+                aviso = try {
+                    servidor.confirmarEdicao(sessao, os.numero); recarregar(); "Edição confirmada."
+                } catch (e: ErroServidor) {
+                    "Não foi possível confirmar: ${e.message}"
+                }
+            },
             recusar = { servidor.recusarEdicao(sessao, os.numero); recarregar(); aviso = "Edição recusada. A OS continua como estava." },
             transferir = { transferindo = true },
         )
