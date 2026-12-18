@@ -42,14 +42,14 @@ import java.util.Locale
 
 private val dataHoraCurta = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR"))
 
-/** Plugins da empresa: o ADM mostra interesse e a SYNCRO Drone libera. */
+/** Plugins da empresa: o ADM mostra interesse e a SYNCRONAG libera. */
 @Composable
 fun TelaPlugins(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, mudou: () -> Unit) {
     var versao by remember { mutableStateOf(0) }
     var aviso by remember { mutableStateOf<String?>(null) }
     TelaComVoltar("Plugins", voltar) {
         Text(
-            "Recursos extras que a SYNCRO Drone libera para a sua empresa. Toque em \"Tenho interesse\": " +
+            "Recursos extras que a SYNCRONAG libera para a sua empresa. Toque em \"Tenho interesse\": " +
                 "o pedido chega para nós e, aprovado, o menu do plugin aparece no app.",
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -78,7 +78,7 @@ fun TelaPlugins(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, mudou: (
                                 servidor.pedirPlugin(sessao, p.id)
                                 versao++
                                 mudou()
-                                "Pedido de \"${p.nome}\" enviado para a SYNCRO Drone."
+                                "Pedido de \"${p.nome}\" enviado para a SYNCRONAG."
                             } catch (e: ErroServidor) {
                                 e.message
                             }
@@ -91,13 +91,13 @@ fun TelaPlugins(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, mudou: (
     }
 }
 
-/** Tela do suporte SYNCRO Drone (prévia do nosso painel): pedidos de plugins. */
+/** Tela do suporte SYNCRONAG (prévia do nosso painel): pedidos de plugins. */
 @Composable
 fun TelaSuporte(servidor: Servidor, sessao: Sessao, sair: () -> Unit) {
     var pedidos by remember { mutableStateOf(servidor.pedidos()) }
-    TelaComVoltar("Suporte SYNCRO Drone", sair) {
+    TelaComVoltar("Suporte SYNCRONAG", sair) {
         Text(
-            "Prévia do painel da SYNCRO Drone. Aqui chegam os pedidos de plugins das empresas.",
+            "Prévia do painel da SYNCRONAG. Aqui chegam os pedidos de plugins das empresas.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Titulo("Pedidos aguardando")

@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
-/** Notificações do celular do ADM, com o ícone da SYNCRO Drone. */
+/** Notificações do celular do ADM, com o ícone da SYNCRONAG. */
 object Notificacoes {
     private const val CANAL = "avisos_os"
     const val EXTRA_OS = "abrir_os"
@@ -44,7 +44,7 @@ object Notificacoes {
                 ctx, a.id.hashCode(), abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(ctx, CANAL)
-                .setSmallIcon(R.drawable.ic_logo_desenho) // desenho da logo SYNCRO (branco)
+                .setSmallIcon(R.drawable.ic_logo_desenho) // desenho da logo SYNCRONAG (branco)
                 .setLargeIcon(logo)
                 .setColor(0xFF1877F2.toInt())
                 .setContentTitle(a.titulo)

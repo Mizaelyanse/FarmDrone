@@ -82,7 +82,7 @@ private val menus = listOf(
     ItemMenu(Tela.Registros, "Registros", "Arquivo de todas as OS por ano e mês", Icons.AutoMirrored.Filled.List),
     ItemMenu(Tela.Graficos, "Gráficos", "Como estão as manutenções (só ADM)", IconeGrafico),
     ItemMenu(Tela.Estoque, "Estoque", "Peças de cada unidade (plugin)", Icons.Filled.ShoppingCart),
-    ItemMenu(Tela.Plugins, "Plugins", "Recursos extras da SYNCRO Drone", Icons.Filled.Star),
+    ItemMenu(Tela.Plugins, "Plugins", "Recursos extras da SYNCRONAG", Icons.Filled.Star),
     ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
 )
 
@@ -101,7 +101,7 @@ fun TelaInicio(
             CenterAlignedTopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Logo da empresa (sem logo cadastrada, a da SYNCRO Drone)
+                        // Logo da empresa (sem logo cadastrada, a da SYNCRONAG)
                         Box(
                             Modifier
                                 .size(40.dp)
@@ -269,7 +269,7 @@ fun TelaConfiguracoes(
             Column(Modifier.weight(1f)) {
                 Text(sessao.empresaNome, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Logo usada no app e nos PDFs. Cadastrada pelo suporte SYNCRO Drone.",
+                    "Logo usada no app e nos PDFs. Cadastrada pelo suporte SYNCRONAG.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

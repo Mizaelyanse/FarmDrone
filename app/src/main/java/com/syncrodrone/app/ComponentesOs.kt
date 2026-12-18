@@ -157,7 +157,7 @@ fun BotoesPdf(os: OrdemServico, sessao: Sessao) {
     }
 }
 
-/** Logo da empresa logada; sem logo cadastrada, a da SYNCRO Drone. [versao] força recarregar após trocar. */
+/** Logo da empresa logada; sem logo cadastrada, a da SYNCRONAG. [versao] força recarregar após trocar. */
 @Composable
 fun LogoEmpresa(empresa: String, tamanho: Dp, modifier: Modifier = Modifier, versao: Int = 0) {
     val ctx = LocalContext.current
@@ -170,7 +170,7 @@ fun LogoEmpresa(empresa: String, tamanho: Dp, modifier: Modifier = Modifier, ver
     } else {
         Image(
             androidx.compose.ui.res.painterResource(R.drawable.logo),
-            contentDescription = "Logo SYNCRO Drone",
+            contentDescription = "Logo SYNCRONAG",
             modifier = modifier.size(tamanho),
         )
     }

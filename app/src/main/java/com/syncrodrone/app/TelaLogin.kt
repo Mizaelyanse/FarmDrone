@@ -84,13 +84,13 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
             Spacer(Modifier.height(24.dp))
             Image(
                 painterResource(R.drawable.logo),
-                contentDescription = "Logo SYNCRO Drone",
+                contentDescription = "Logo SYNCRONAG",
                 modifier = Modifier
                     .size(120.dp)
                     .align(Alignment.CenterHorizontally),
             )
             Text(
-                "SYNCRO Drone",
+                "SYNCRONAG",
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -98,7 +98,7 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "Gestão da oficina de drones",
+                "Gestão de oficinas e manutenção",
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -170,7 +170,7 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                 }
             }
             Text(
-                "O acesso é fornecido pela SYNCRO Drone. Esqueceu a senha? " +
+                "O acesso é fornecido pela SYNCRONAG. Esqueceu a senha? " +
                     "Fale com o administrador da sua empresa.",
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
@@ -191,7 +191,7 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                         Triple("Oficina Demo", "carlos", "carlos123") to "Técnico Ribeirão Preto",
                         Triple("Oficina Demo", "marcos", "marcos123") to "Técnico Uberaba",
                         Triple("Outra Oficina", "admin", "outra123") to "Administrador",
-                        Triple("SYNCRO Drone", "suporte", "syncro123") to "Suporte (aprova plugins)",
+                        Triple("SYNCRONAG", "suporte", "syncro123") to "Suporte (aprova plugins)",
                     ).forEach { (conta, perfil) ->
                         OutlinedButton(
                             onClick = {

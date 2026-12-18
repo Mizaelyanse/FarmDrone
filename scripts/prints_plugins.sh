@@ -35,7 +35,7 @@ print plugin_pedido_enviado
 # 2. Suporte SYNCRO aprova
 reinicia
 sai_se_logado
-entra "SYNCRO Drone" "suporte" "syncro123"
+entra "SYNCRONAG" "suporte" "syncro123"
 print suporte_pedidos
 tap "texto=Aprovar"; sleep 2
 print suporte_aprovado

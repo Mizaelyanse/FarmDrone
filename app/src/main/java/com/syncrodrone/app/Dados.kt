@@ -12,7 +12,7 @@ import javax.crypto.spec.PBEKeySpec
 
 // ======================= Modelos =======================
 
-enum class Papel(val rotulo: String) { ADM("Administrador"), TECNICO("Técnico"), SUPORTE("Suporte SYNCRO Drone") }
+enum class Papel(val rotulo: String) { ADM("Administrador"), TECNICO("Técnico"), SUPORTE("Suporte SYNCRONAG") }
 
 data class Empresa(val codigo: String, val nome: String, val ativa: Boolean)
 
@@ -216,7 +216,7 @@ class Servidor(context: Context) {
             ?: throw ErroServidor("Empresa não encontrada.")
         val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) }
         if (u == null || !confere(u, senha)) throw ErroServidor("Usuário ou senha incorretos.")
-        if (!empresa.ativa) throw ErroServidor("Acesso da empresa suspenso. Fale com o suporte SYNCRO Drone.")
+        if (!empresa.ativa) throw ErroServidor("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.")
         if (!u.ativo) throw ErroServidor("Usuário bloqueado. Fale com o administrador da empresa.")
         prefs.edit().putString(S_EMPRESA, empresa.codigo).putString(S_USUARIO, u.id).apply()
         return sessaoDe(empresa, u)
@@ -263,7 +263,7 @@ class Servidor(context: Context) {
         exigeAdm(s)
         val lista = usuarios(s.empresa)
         val atual = lista.firstOrNull { it.id == id } ?: throw ErroServidor("Técnico não encontrado.")
-        if (atual.papel == Papel.ADM) throw ErroServidor("Administradores só são alterados pelo suporte SYNCRO Drone.")
+        if (atual.papel == Papel.ADM) throw ErroServidor("Administradores só são alterados pelo suporte SYNCRONAG.")
         val l = normalizar(login)
         validaUsuario(lista, id, nome, l)
         if (unidades(s.empresa).none { it.id == unidadeId }) throw ErroServidor("Escolha a unidade do técnico.")
@@ -290,7 +290,7 @@ class Servidor(context: Context) {
         prefs.edit().putString(K_PLUGINS + empresa, o.toString()).apply()
     }
 
-    /** ADM: "tenho interesse" — o pedido vai para a SYNCRO Drone. */
+    /** ADM: "tenho interesse" — o pedido vai para a SYNCRONAG. */
     fun pedirPlugin(s: Sessao, plugin: String) {
         exigeAdm(s)
         if (PLUGINS.none { it.id == plugin && it.pronto }) throw ErroServidor("Esse plugin ainda não está disponível.")
@@ -313,9 +313,9 @@ class Servidor(context: Context) {
         }.sortedByDescending { it.em }
     }
 
-    /** Suporte SYNCRO aprova ou recusa; aprovado, o menu do plugin aparece para a empresa. */
+    /** Suporte SYNCRONAG aprova ou recusa; aprovado, o menu do plugin aparece para a empresa. */
     fun responderPedido(s: Sessao, empresa: String, plugin: String, aprovar: Boolean) {
-        if (!s.suporte) throw ErroServidor("Só o suporte SYNCRO Drone libera plugins.")
+        if (!s.suporte) throw ErroServidor("Só o suporte SYNCRONAG libera plugins.")
         val st = if (aprovar) StatusPlugin.Ativo else StatusPlugin.Recusado
         definirStatusPlugin(empresa, plugin, st)
         gravarPedidos(pedidos().map {
@@ -326,8 +326,8 @@ class Servidor(context: Context) {
         novoAviso(
             empresa, 0,
             if (aprovar) "Plugin liberado: $nome" else "Plugin não liberado: $nome",
-            if (aprovar) "A SYNCRO Drone liberou o plugin. O menu já está disponível."
-            else "Fale com a SYNCRO Drone para saber mais.",
+            if (aprovar) "A SYNCRONAG liberou o plugin. O menu já está disponível."
+            else "Fale com a SYNCRONAG para saber mais.",
         )
     }
 
@@ -777,7 +777,7 @@ class Servidor(context: Context) {
         gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
     }
 
-    // Não existe excluir OS nem técnico: por auditoria, só o suporte SYNCRO Drone apaga.
+    // Não existe excluir OS nem técnico: por auditoria, só o suporte SYNCRONAG apaga.
 
     private fun gravarOrdens(s: Sessao, lista: List<OrdemServico>) {
         val arr = JSONArray()
@@ -901,7 +901,7 @@ class Servidor(context: Context) {
         )
     }
 
-    // ---------- Empresas (só o suporte SYNCRO Drone cria) ----------
+    // ---------- Empresas (só o suporte SYNCRONAG cria) ----------
 
     private fun empresa(codigo: String): Empresa? {
         val o = JSONObject(prefs.getString(K_EMPRESAS, "{}")).optJSONObject(codigo) ?: return null
@@ -941,10 +941,10 @@ class Servidor(context: Context) {
             senhas = listOf("outra123"),
             unidadeDe = listOf(-1),
         )
-        // Nós (suporte SYNCRO Drone): aprova os plugins. Depois isso vai para o painel web.
+        // Nós (suporte SYNCRONAG): aprova os plugins. Depois isso vai para o painel web.
         empresa(
-            "SYNCRO Drone", emptyList(),
-            Triple("suporte", "Suporte SYNCRO Drone", Papel.SUPORTE),
+            "SYNCRONAG", emptyList(),
+            Triple("suporte", "Suporte SYNCRONAG", Papel.SUPORTE),
             senhas = listOf("syncro123"),
             unidadeDe = listOf(-1),
         )
@@ -1181,7 +1181,7 @@ class Servidor(context: Context) {
         const val K_UNIDADES = "unidades:"
         const val K_ATRASOS = "atrasos_avisados:"
         const val K_PLUGINS = "plugins:"
-        const val VERSAO_DADOS = 3
+        const val VERSAO_DADOS = 4
         const val K_PEDIDOS = "pedidos_plugins"
         const val K_ESTOQUE = "estoque:"
         const val K_MOVIMENTOS = "movimentos:"

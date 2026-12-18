@@ -77,7 +77,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         return
     }
 
-    // Suporte SYNCRO Drone: só a tela de pedidos de plugins (prévia do nosso painel)
+    // Suporte SYNCRONAG: só a tela de pedidos de plugins (prévia do nosso painel)
     if (s.suporte) {
         TelaSuporte(servidor, s) {
             servidor.sair()

@@ -45,7 +45,7 @@ object Pdf {
             pagina++
             pg = doc.startPage(PdfDocument.PageInfo.Builder(L, A, pagina).create())
             c = pg.canvas
-            // Cabeçalho: logo e nome da empresa (sem logo cadastrada, usa a da SYNCRO Drone)
+            // Cabeçalho: logo e nome da empresa (sem logo cadastrada, usa a da SYNCRONAG)
             val logo = logoEmpresa ?: BitmapFactory.decodeResource(ctx.resources, R.drawable.logo)
             val lw = 44f * logo.width / logo.height.coerceAtLeast(1)
             val largura = minOf(lw, 120f)
@@ -181,7 +181,7 @@ object Pdf {
 
         // Rodapé
         c.drawText(
-            "Documento gerado pelo app SYNCRO Drone em ${dataHora.format(System.currentTimeMillis())}",
+            "Documento gerado pelo app SYNCRONAG em ${dataHora.format(System.currentTimeMillis())}",
             M, A - 24f, texto(8f, cor = Color.GRAY),
         )
         doc.finishPage(pg)

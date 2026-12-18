@@ -1,9 +1,9 @@
 package com.syncrodrone.app
 
-/** Plugins: recursos extras que a SYNCRO Drone libera só para quem pedir. */
+/** Plugins: recursos extras que a SYNCRONAG libera só para quem pedir. */
 enum class StatusPlugin(val rotulo: String) {
     Disponivel("Disponível"),
-    Pendente("Aguardando aprovação da SYNCRO"),
+    Pendente("Aguardando aprovação da SYNCRONAG"),
     Ativo("Ativo"),
     Recusado("Não liberado"),
 }
@@ -29,7 +29,7 @@ val PLUGINS = listOf(
     ),
 )
 
-/** Pedido de uma empresa para liberar um plugin (o suporte SYNCRO aprova). */
+/** Pedido de uma empresa para liberar um plugin (o suporte SYNCRONAG aprova). */
 data class PedidoPlugin(
     val empresa: String,
     val empresaNome: String,

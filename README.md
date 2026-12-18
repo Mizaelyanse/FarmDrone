@@ -1,9 +1,9 @@
-# SYNCRO Drone
+# SYNCRONAG
 
 App Android para registrar, catalogar e administrar as informações de uma oficina de drones.
 
 ## O que já tem
-- Login por **Empresa + Usuário + Senha** (contas fornecidas pela SYNCRO Drone; não há cadastro pelo app)
+- Login por **Empresa + Usuário + Senha** (contas fornecidas pela SYNCRONAG; não há cadastro pelo app)
 - Cada empresa vê só os próprios dados
 - Perfis: **Administrador** (cadastra/altera/bloqueia técnicos, exclui OS) e **Técnico** (registra e vê OS)
 - **Registrar ordem de serviço**: data, aeronave, cliente, preventiva/corretiva, problema, peças com quantidade,
@@ -23,5 +23,5 @@ Contas de exemplo do modo de teste:
 | Outra Oficina | admin | outra123 | Administrador |
 
 ## APK de teste e prints
-A cada push, o GitHub Actions compila o APK (aba **Actions** → execução → `syncro-drone-apk`)
+A cada push, o GitHub Actions compila o APK (aba **Actions** → execução → `syncronag-apk`)
 e abre o app num emulador para tirar prints das telas, que ficam no ramo **prints**.
