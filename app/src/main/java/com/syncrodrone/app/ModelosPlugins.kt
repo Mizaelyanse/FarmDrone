@@ -19,6 +19,11 @@ val PLUGINS = listOf(
         pronto = true,
     ),
     Plugin(
+        "acompanhamento", "Acompanhamento do cliente",
+        "Link exclusivo de cada OS enviado por WhatsApp: o cliente acompanha o status e aprova o orçamento pelo celular, sem senha.",
+        pronto = false,
+    ),
+    Plugin(
         "clientes", "Clientes e frota",
         "Cadastro de clientes e aeronaves: ao digitar o nº de série, a OS se preenche sozinha.",
         pronto = false,

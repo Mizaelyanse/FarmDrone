@@ -3,17 +3,17 @@ package com.syncrodrone.app
 import android.Manifest
 import android.content.Intent
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 0) {
     val context = LocalContext.current
-    val servidor = remember { Servidor(context.applicationContext) }
+    val servidor = remember { Servidor.doApp(context) }
     var sessao by remember { mutableStateOf(servidor.sessaoAtual()) }
     var tela by rememberSaveable { mutableStateOf(Tela.Inicio) }
     // Guarda o que foi digitado numa tela enquanto se vai a outra
@@ -156,7 +156,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 sessao = s,
                 voltar = voltar,
                 abrirEquipe = { ir(Tela.Equipe) },
-                trocarLogo = { servidor.definirLogo(s, it) },
+                trocarLogo = { servidor.definirLogo(context, s, it) },
                 sair = {
                     servidor.sair()
                     // Nada do que foi digitado (buscas, formulários) passa para o próximo login
