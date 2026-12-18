@@ -95,25 +95,23 @@ fecha_avisos
 adb install -r "$APK"
 # Permite as notificações (o ADM aceitaria o pedido do app)
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
+# Uma foto na galeria do emulador, para o registro da OS (foto é obrigatória)
+adb push "$DIR/foto_teste.jpg" /sdcard/Pictures/drone_teste.jpg
+adb shell content call --method scan_volume --uri content://media --arg external_primary > /dev/null 2>&1
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/drone_teste.jpg > /dev/null 2>&1
+
 adb shell am start -n $PKG/.MainActivity
 sleep 0.5
 # Tela de abertura (aparece rápido, por isso sem esperar)
 n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_abertura.png"
-sleep 6
+sleep 8
 print login
 
-# Senha errada
-entra "Oficina Demo" "carlos" "errada"
-print login_senha_errada
-adb shell am force-stop $PKG
-adb shell am start -n $PKG/.MainActivity
-sleep 5
-
-# ---------- Técnico (Carlos) ----------
+# ---------- Técnico (Carlos, unidade Ribeirão Preto) ----------
 entra "Oficina Demo" "carlos" "carlos123"
 print inicio_tecnico
 
-# Registro (entrada) de uma OS corretiva
+# Registro: a Fazenda Boa Vista volta com o drone que saiu há ~10 dias (dispara os alertas)
 tap "texto=Registrar ordem de serviço"; sleep 2
 print os_vazia
 digita "Cliente" "Fazenda Boa Vista"
@@ -122,10 +120,20 @@ digita "Aeronave (modelo)" "DJI Agras T40"
 digita "Nº de série" "1581F45"
 esconde_teclado
 tap "texto=Corretiva"; sleep 1
-digita "Problema / quadro apresentado" "Vibracao forte no braco 2 durante o voo"
-digita "Peça 1" "Helice 54 pol"
+tap "contem=Categoria do problema"; sleep 1
+tap "texto=Motor"; sleep 1
+digita "Problema / quadro apresentado" "Motor M2 esquentando e perdendo potencia"
+digita "Peça 1" "Motor M2"
 esconde_teclado
-for k in 1 2 3; do tap "desc=Mais uma unidade da peça 1"; sleep 0.5; done
+sleep 1
+print os_alertas
+# Foto da galeria
+tap "texto=Da galeria"; sleep 4
+print seletor_fotos
+tap "contem=Photo" || tap "contem=Foto" || tap "contem=drone_teste"
+sleep 1
+tap "contem=Add" || tap "contem=Adicionar" || tap "texto=Done"
+sleep 4
 print os_preenchida
 tap "texto=Assinar e salvar"; sleep 2
 digita "Senha de Carlos" "000000"
@@ -138,29 +146,34 @@ print os_salva
 tap "texto=Voltar ao início"; sleep 2
 print inicio_com_andamento
 
-# OS em andamento: muda status, finaliza e entrega
+# OS em andamento: status, transferência de unidade, finalizar, entregar
 tap "texto=OS em andamento"; sleep 2
 print andamento
-tap "texto=OS nº 0005 · Fazenda Boa Vista"; sleep 2
+tap "contem=OS nº 0033"; sleep 2
 tap "texto=Mudar status"; sleep 2
 tap "texto=Aguardando peça"; sleep 1
 digita "O que falta / observação" "Motor M2 encomendado, chega sexta"
 esconde_teclado
 tap "texto=Salvar"; sleep 2
-print status_mudado
+tap "texto=Transferir de unidade"; sleep 2
+digita "Motivo da transferência" "Bancada de motores fica em Uberaba"
+esconde_teclado
+tap "texto=Transferir"; sleep 2
+rola_topo
+print transferida
 voltar
 print andamento_atualizado
-tap "texto=OS nº 0005 · Fazenda Boa Vista"; sleep 2
+tap "contem=OS nº 0033"; sleep 2
 tap "texto=Finalizar serviço"; sleep 2
-digita "O que foi feito" "Troca do motor M2 e das helices, balanceamento"
+digita "O que foi feito" "Troca do motor M2 e do ESC do braco 2"
 digita "Horas" "2"
 digita "Minutos" "30"
 esconde_teclado
 tap "texto=Sim"; sleep 1
-digita "Observação do teste de voo" "Voo de 5 min sem vibracao"
+digita "Observação do teste de voo" "Voo de 5 min sem aquecimento"
 esconde_teclado
-tap "texto=Adicionar peça adicional"; sleep 1
-digita "Peça 1" "Motor M2"
+tap "texto=Nenhuma peça adicional"; sleep 1
+digita "Observação final" "Cliente orientado sobre limpeza do motor"
 esconde_teclado
 print finalizar
 tap "texto=Assinar e finalizar"; sleep 2
@@ -168,7 +181,6 @@ digita "Senha de Carlos" "carlos123"
 tap "texto=Assinar"; sleep 3
 print os_pronta
 tap "texto=Entregar ao cliente (assinatura)"; sleep 2
-# Cliente assina com o dedo no quadro
 dump
 AREA=$(python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
@@ -188,45 +200,58 @@ fi
 sleep 1
 print entregar_assinatura
 tap "texto=Confirmar entrega"; sleep 3
+rola_topo
 print os_entregue
-adb shell input swipe 540 1800 540 300 300; sleep 1
-adb shell input swipe 540 1800 540 300 300; sleep 1
-print os_entregue_fim
 tap "contem=Histórico desta aeronave"; sleep 2
 print historico_aeronave
 voltar
 voltar
 
+# Registros em pastas: ano -> mês -> OS
 tap "texto=Registros"; sleep 2
-print registros_por_mes
-
-# Técnico edita os dados de entrada: assina de novo e fica pendente
-tap "texto=Fazenda Boa Vista — DJI Agras T40"; sleep 2
+print registros_anos
+ANO=$(date +%Y)
+tap "texto=$ANO"; sleep 2
+print registros_meses
+dump
+MES=$(python3 - <<'PY'
+import xml.etree.ElementTree as ET
+meses = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
+achados = [n.get("text") for n in ET.parse("/tmp/ui.xml").getroot().iter("node") if n.get("text") in meses]
+print(achados[0] if achados else "")
+PY
+)
+[ -n "$MES" ] && tap "texto=$MES"; sleep 2
+print registros_mes
+# Técnico edita a entrada: assina de novo e fica pendente
+tap "texto=OS nº 0033"; sleep 2
 tap "texto=Editar dados de entrada"; sleep 2
-print os_editar
-tap "desc=Mais uma unidade da peça 1"; sleep 1
+digita "Problema / quadro apresentado" " ao decolar"
+esconde_teclado
 tap "texto=Assinar e enviar para aprovação"; sleep 2
 digita "Senha de Carlos" "carlos123"
 tap "texto=Assinar"; sleep 3
 rola_topo
 print os_pendente_tecnico
 voltar
+voltar
+voltar
 
-# Busca por cliente e PDF de uma OS completa (fotos, checklist, assinatura do cliente)
-digita "Buscar cliente, aeronave ou nº" "santa luzia"
+# Busca (lupa) direto, sem abrir pastas, e PDF de uma OS completa
+digita "Buscar cliente, aeronave, série ou nº" "santa luzia"
 esconde_teclado
 sleep 1
 print busca_cliente
-tap "texto=Sítio Santa Luzia — DJI Agras T30"; sleep 2
+tap "contem=Sítio Santa Luzia — DJI Agras T30"; sleep 2
 print os_completa
-for k in 1 2 3 4 5 6; do adb shell input swipe 540 1800 540 400 200; done
+for k in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 1800 540 400 200; done
 sleep 1
 tap "texto=Baixar PDF"; sleep 4
 print salvar_pdf
 tap "texto=SAVE" || tap "texto=Save" || tap "texto=SALVAR" || tap "texto=Salvar"
 sleep 4
-adb shell ls -l /sdcard/Download/ 2>&1
-adb pull /sdcard/Download/OS-0001.pdf "$OUT/OS-0001.pdf" || echo "PDF nao encontrado" >&2
+adb shell ls /sdcard/Download/ 2>&1
+for f in $(adb shell ls /sdcard/Download/ | tr -d '\r' | grep '^OS-.*\.pdf$'); do adb pull "/sdcard/Download/$f" "$OUT/$f"; done
 voltar
 voltar
 tap "texto=Configurações"; sleep 2
@@ -235,8 +260,7 @@ tap "texto=Sair da conta"; sleep 2
 # ---------- Administrador ----------
 entra "oficina demo" "admin" "admin123"
 sleep 3
-print inicio_adm_avisos
-# Notificações que chegaram no celular do ADM (ícone SYNCRO)
+print inicio_adm
 adb shell cmd statusbar expand-notifications
 sleep 3
 n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_notificacoes_adm.png"
@@ -250,32 +274,43 @@ tap "texto=Confirmar edição"; sleep 2
 rola_topo
 print edicao_confirmada
 voltar
-# Filtros de status e técnico nos Registros
-tap "texto=Status: todos ▾"; sleep 1
-tap "texto=Aguardando peça"; sleep 2
-print filtro_status
-tap "texto=Aguardando peça ▾"; sleep 1
-tap "texto=Todos"; sleep 1
-tap "texto=Técnico: todos ▾"; sleep 1
-tap "texto=Carlos Souza"; sleep 2
-print filtro_tecnico
 voltar
+
+# Gráficos (só o ADM vê)
+tap "texto=Gráficos"; sleep 3
+print graficos_1
+for k in 1 2 3 4 5 6; do
+  adb shell input swipe 540 1700 540 500 400; sleep 1
+  print graficos_$((k + 1))
+done
+voltar
+
+# Andamento por unidade
+tap "texto=OS em andamento"; sleep 2
+tap "texto=Uberaba"; sleep 1
+print andamento_uberaba
+voltar
+
+# Técnicos e unidades
 tap "texto=Configurações"; sleep 2
 print configuracoes_adm
-tap "texto=Técnicos"; sleep 2
+tap "texto=Técnicos e unidades"; sleep 2
+print equipe_unidades
+digita "Nova unidade" "Rio Verde GO"
+esconde_teclado
+tap "texto=Criar"; sleep 2
 digita "Nome completo" "Ana Lima"
 digita "Usuário de login" "ana"
 digita "Senha" "ana12345"
 esconde_teclado
+tap "contem=Unidade: "; sleep 1
+tap "texto=Rio Verde GO"; sleep 1
 tap "texto=Cadastrar"; sleep 3
-rola_topo
-print tecnicos_adm
-tap "texto=Carlos Souza"; sleep 2
-print alterar_tecnico
-tap "texto=Cancelar"; sleep 1
+print tecnico_com_unidade
 voltar
 voltar
-sai
+tap "texto=Configurações"; sleep 2
+tap "texto=Sair da conta"; sleep 2
 
 # ---------- Outra empresa: não vê nada da Oficina Demo ----------
 entra "Outra Oficina" "admin" "outra123"

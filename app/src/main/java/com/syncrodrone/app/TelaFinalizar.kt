@@ -3,6 +3,7 @@ package com.syncrodrone.app
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -75,7 +76,14 @@ fun TelaFinalizar(
             { it.toList() }, { it.toMutableStateList() },
         ),
     ) { mutableStateListOf() }
+    // Itens marcados como "Problema" (os OK ficam em marcados); cada item precisa de uma resposta
+    val problemas = rememberSaveable(
+        saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>(
+            { it.toList() }, { it.toMutableStateList() },
+        ),
+    ) { mutableStateListOf() }
     val extras = rememberSaveable(saver = PecasSaver) { mutableStateListOf<Peca>() }
+    var semExtras by rememberSaveable { mutableStateOf(false) }
     var mecanico by rememberSaveable { mutableStateOf(sessao.nome) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
     var assinando by remember { mutableStateOf(false) }
@@ -135,13 +143,21 @@ fun TelaFinalizar(
 
             if (preventiva) {
                 Titulo("Checklist da preventiva")
+                Text("Responda todos os itens.", style = MaterialTheme.typography.bodySmall)
                 CHECKLIST_PREVENTIVA.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = item in marcados,
-                            onCheckedChange = { if (it) marcados.add(item) else marcados.remove(item) },
+                        Text(item, Modifier.weight(1f))
+                        FilterChip(
+                            selected = item in marcados,
+                            onClick = { marcados.remove(item); problemas.remove(item); marcados.add(item) },
+                            label = { Text("OK") },
                         )
-                        Text(item)
+                        Spacer(Modifier.width(6.dp))
+                        FilterChip(
+                            selected = item in problemas,
+                            onClick = { marcados.remove(item); problemas.remove(item); problemas.add(item) },
+                            label = { Text("Problema") },
+                        )
                     }
                 }
             }
@@ -151,20 +167,29 @@ fun TelaFinalizar(
                 "Peças que entraram além das do registro.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            extras.forEachIndexed { i, p ->
-                LinhaPeca(i, p, podeRemover = true, mudar = { extras[i] = it }, remover = { extras.removeAt(i) })
+            Row(
+                Modifier.clickable { semExtras = !semExtras; if (semExtras) extras.clear() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = semExtras, onCheckedChange = { semExtras = it; if (it) extras.clear() })
+                Text("Nenhuma peça adicional")
             }
-            OutlinedButton(onClick = { extras.add(Peca("", 1)) }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Adicionar peça adicional")
+            if (!semExtras) {
+                extras.forEachIndexed { i, p ->
+                    LinhaPeca(i, p, podeRemover = true, mudar = { extras[i] = it }, remover = { extras.removeAt(i) })
+                }
+                OutlinedButton(onClick = { extras.add(Peca("", 1)) }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Adicionar peça adicional")
+                }
             }
 
             Titulo("Observações")
             OutlinedTextField(
                 value = observacao,
                 onValueChange = { observacao = it },
-                label = { Text("Observação final (opcional)") },
+                label = { Text("Observação final") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -180,6 +205,12 @@ fun TelaFinalizar(
                         totalMin <= 0 -> "Informe o tempo de mão de obra."
                         (minutos.toIntOrNull() ?: 0) >= 60 -> "Minutos devem ser de 0 a 59."
                         testeVoo == null -> "Informe se o teste de voo foi realizado."
+                        testeObs.isBlank() -> "Escreva a observação do teste de voo."
+                        preventiva && CHECKLIST_PREVENTIVA.any { it !in marcados && it !in problemas } ->
+                            "Responda todos os itens do checklist (OK ou Problema)."
+                        !semExtras && extras.isEmpty() -> "Adicione as peças adicionais ou marque \"Nenhuma peça adicional\"."
+                        !semExtras && extras.any { it.nome.isBlank() } -> "Preencha o nome de todas as peças adicionais."
+                        observacao.isBlank() -> "Escreva a observação final (ex.: \"Sem observações\")."
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista."
                         else -> null
                     }
@@ -206,7 +237,7 @@ fun TelaFinalizar(
                         testeVoo = testeVoo == true,
                         testeVooObs = testeObs.trim(),
                         checklist = if (preventiva) CHECKLIST_PREVENTIVA.map { ItemChecklist(it, it in marcados) } else emptyList(),
-                        pecasExtras = extras.filter { it.nome.isNotBlank() }.map { it.copy(nome = it.nome.trim()) },
+                        pecasExtras = if (semExtras) emptyList() else extras.map { it.copy(nome = it.nome.trim()) },
                         observacao = observacao.trim(),
                         tecnicoId = tecnico.id,
                         tecnicoNome = tecnico.nome,

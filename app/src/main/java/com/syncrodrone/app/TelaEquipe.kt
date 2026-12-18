@@ -1,6 +1,7 @@
 package com.syncrodrone.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,8 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,24 +33,80 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
-/** Equipe da empresa. Só o administrador abre esta tela. */
+/** Equipe e unidades da empresa. Só o administrador abre esta tela. */
 @Composable
 fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     var lista by remember { mutableStateOf(servidor.usuarios(sessao.empresa)) }
+    var unidades by remember { mutableStateOf(servidor.unidades(sessao.empresa)) }
     var editando by remember { mutableStateOf<Usuario?>(null) }
+    var renomeando by remember { mutableStateOf<Unidade?>(null) }
     var nome by rememberSaveable { mutableStateOf("") }
     var login by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
+    var unidadeId by rememberSaveable { mutableStateOf(unidades.firstOrNull()?.id ?: "") }
+    var novaUnidade by rememberSaveable { mutableStateOf("") }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
+    var erroUnidade by rememberSaveable { mutableStateOf<String?>(null) }
 
-    TelaComVoltar("Técnicos", voltar) {
+    fun recarregar() {
+        lista = servidor.usuarios(sessao.empresa)
+        unidades = servidor.unidades(sessao.empresa)
+    }
+
+    TelaComVoltar("Técnicos e unidades", voltar) {
+        // ---------- Unidades ----------
+        Titulo("Unidades")
         Text(
-            "Cada pessoa entra com o próprio usuário e senha. A mesma senha é a " +
-                "assinatura dela nas ordens de serviço. Toque em um técnico para alterar.",
+            "Oficinas da empresa, com o nome que quiser (cidade, \"Oficina 1\"...). " +
+                "Cada técnico trabalha numa unidade e a OS nasce nela.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(Modifier.height(8.dp))
+        unidades.forEach { u ->
+            Row(
+                Modifier.fillMaxWidth().clickable { renomeando = u }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(u.nome, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${lista.count { it.unidadeId == u.id && it.ativo }} técnico(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Text("Renomear", color = MaterialTheme.colorScheme.primary)
+            }
+            HorizontalDivider()
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = novaUnidade,
+                onValueChange = { novaUnidade = it },
+                label = { Text("Nova unidade") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = {
+                erroUnidade = try {
+                    val u = servidor.criarUnidade(sessao, novaUnidade)
+                    novaUnidade = ""
+                    recarregar()
+                    if (unidadeId.isEmpty()) unidadeId = u.id
+                    null
+                } catch (e: ErroServidor) {
+                    e.message
+                }
+            }) { Text("Criar") }
+        }
+        erroUnidade?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        // ---------- Pessoas ----------
+        Titulo("Equipe")
+        Text(
+            "Cada pessoa entra com o próprio usuário e senha. A mesma senha é a assinatura " +
+                "dela nas OS. Por auditoria ninguém é excluído: quem sair é bloqueado.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
         lista.forEach { u ->
             Row(
                 Modifier
@@ -57,8 +117,10 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(u.nome, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    val onde = if (u.papel == Papel.ADM) "todas as unidades"
+                    else unidades.firstOrNull { it.id == u.unidadeId }?.nome ?: "sem unidade"
                     Text(
-                        "usuário: ${u.login} · ${u.papel.rotulo}" + if (u.ativo) "" else " · BLOQUEADO",
+                        "usuário: ${u.login} · ${u.papel.rotulo} · $onde" + if (u.ativo) "" else " · BLOQUEADO",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (u.ativo) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.error,
@@ -75,14 +137,19 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             nome, { nome = it }, login, { login = it }, senha, { senha = it },
             rotuloSenha = "Senha",
         )
+        EscolherUnidade(unidades, unidadeId, { unidadeId = it }) { n ->
+            val u = servidor.criarUnidade(sessao, n)
+            recarregar()
+            u.id
+        }
         erro?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         aviso?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
         Button(
             onClick = {
                 aviso = null
                 erro = try {
-                    servidor.criarTecnico(sessao, nome, login, senha)
-                    lista = servidor.usuarios(sessao.empresa)
+                    servidor.criarTecnico(sessao, nome, login, senha, unidadeId)
+                    recarregar()
                     aviso = "${nome.trim()} cadastrado. Usuário: ${normalizar(login)}"
                     nome = ""; login = ""; senha = ""
                     null
@@ -98,12 +165,85 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     editando?.let { u ->
         EditarTecnico(
             u = u,
-            salvar = { n, l, se, at -> servidor.editarTecnico(sessao, u.id, n, l, se, at) },
-            excluir = { servidor.excluirTecnico(sessao, u.id) },
+            unidades = unidades,
+            salvar = { n, l, se, at, un -> servidor.editarTecnico(sessao, u.id, n, l, se, at, un) },
             fechar = {
                 editando = null
-                lista = servidor.usuarios(sessao.empresa)
+                recarregar()
             },
+        )
+    }
+    renomeando?.let { u ->
+        var n by remember { mutableStateOf(u.nome) }
+        var e by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { renomeando = null },
+            title = { Text("Renomear unidade") },
+            text = {
+                Column {
+                    OutlinedTextField(value = n, onValueChange = { n = it }, label = { Text("Nome da unidade") }, singleLine = true)
+                    e?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    e = try {
+                        servidor.renomearUnidade(sessao, u.id, n); renomeando = null; recarregar(); null
+                    } catch (x: ErroServidor) {
+                        x.message
+                    }
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { renomeando = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** Escolha da unidade, com opção de criar uma nova na hora. */
+@Composable
+fun EscolherUnidade(
+    unidades: List<Unidade>,
+    selecionada: String,
+    escolher: (String) -> Unit,
+    criar: ((String) -> String)? = null,
+) {
+    var aberto by remember { mutableStateOf(false) }
+    var criando by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 8.dp)) {
+        OutlinedButton(onClick = { aberto = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Unidade: " + (unidades.firstOrNull { it.id == selecionada }?.nome ?: "escolha") + "  ▾")
+        }
+        DropdownMenu(expanded = aberto, onDismissRequest = { aberto = false }) {
+            unidades.forEach { u ->
+                DropdownMenuItem(text = { Text(u.nome) }, onClick = { escolher(u.id); aberto = false })
+            }
+            if (criar != null) {
+                DropdownMenuItem(text = { Text("+ Nova unidade") }, onClick = { aberto = false; criando = true })
+            }
+        }
+    }
+    if (criando && criar != null) {
+        var n by remember { mutableStateOf("") }
+        var e by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { criando = false },
+            title = { Text("Nova unidade") },
+            text = {
+                Column {
+                    OutlinedTextField(value = n, onValueChange = { n = it }, label = { Text("Nome da unidade") }, singleLine = true)
+                    e?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    e = try {
+                        escolher(criar(n)); criando = false; null
+                    } catch (x: ErroServidor) {
+                        x.message
+                    }
+                }) { Text("Criar") }
+            },
+            dismissButton = { TextButton(onClick = { criando = false }) { Text("Cancelar") } },
         )
     }
 }
@@ -138,27 +278,16 @@ private fun CamposUsuario(
 @Composable
 private fun EditarTecnico(
     u: Usuario,
-    salvar: (String, String, String, Boolean) -> Unit,
-    excluir: () -> Unit,
+    unidades: List<Unidade>,
+    salvar: (String, String, String, Boolean, String) -> Unit,
     fechar: () -> Unit,
 ) {
     var nome by remember { mutableStateOf(u.nome) }
     var login by remember { mutableStateOf(u.login) }
     var senha by remember { mutableStateOf("") }
     var ativo by remember { mutableStateOf(u.ativo) }
+    var unidadeId by remember { mutableStateOf(u.unidadeId) }
     var erro by remember { mutableStateOf<String?>(null) }
-    var confirmarExclusao by remember { mutableStateOf(false) }
-
-    if (confirmarExclusao) {
-        AlertDialog(
-            onDismissRequest = { confirmarExclusao = false },
-            title = { Text("Excluir ${u.nome}?") },
-            text = { Text("Ele não vai mais entrar nem assinar. As OS já assinadas continuam com o nome dele.") },
-            confirmButton = { TextButton(onClick = { excluir(); fechar() }) { Text("Excluir") } },
-            dismissButton = { TextButton(onClick = { confirmarExclusao = false }) { Text("Cancelar") } },
-        )
-        return
-    }
 
     AlertDialog(
         onDismissRequest = fechar,
@@ -169,20 +298,22 @@ private fun EditarTecnico(
                     nome, { nome = it }, login, { login = it }, senha, { senha = it },
                     rotuloSenha = "Nova senha (deixe vazio para manter)",
                 )
+                EscolherUnidade(unidades, unidadeId, { unidadeId = it })
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Acesso liberado", Modifier.weight(1f))
                     Switch(checked = ativo, onCheckedChange = { ativo = it })
                 }
+                Text(
+                    "Bloqueado não entra nem assina. As OS dele continuam salvas.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { confirmarExclusao = true }) {
-                    Text("Excluir técnico", color = MaterialTheme.colorScheme.error)
-                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 erro = try {
-                    salvar(nome, login, senha, ativo); fechar(); null
+                    salvar(nome, login, senha, ativo, unidadeId); fechar(); null
                 } catch (e: ErroServidor) {
                     e.message
                 }

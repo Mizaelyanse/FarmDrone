@@ -33,7 +33,7 @@ jobs:
   prints:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -64,10 +64,11 @@ jobs:
       - name: PDF em imagem
         if: always()
         run: |
-          if [ -f prints/OS-0001.pdf ]; then
+          for f in prints/OS-*.pdf; do
+            [ -f "$f" ] || continue
             sudo apt-get install -y -qq poppler-utils > /dev/null
-            pdftoppm -png -r 100 -f 1 -l 2 prints/OS-0001.pdf prints/zz_pdf_os_0001
-          fi
+            pdftoppm -png -r 100 -f 1 -l 2 "$f" "prints/zz_pdf_$(basename "$f" .pdf)"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -37,6 +37,8 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -114,6 +116,14 @@ fun TelaOrdemServico(
     val pecas = rememberSaveable(saver = PecasSaver) {
         (base?.pecas?.takeIf { it.isNotEmpty() } ?: listOf(Peca("", 1))).toMutableStateList()
     }
+    var semPecas by rememberSaveable { mutableStateOf(base != null && base.pecas.isEmpty()) }
+    var categoria by rememberSaveable { mutableStateOf(base?.categoria?.takeIf { it != Inteligencia.CATEGORIA_PREVENTIVA } ?: "") }
+    val unidades = remember { servidor.unidades(sessao.empresa) }
+    var unidadeId by rememberSaveable {
+        mutableStateOf(sessao.unidadeId.ifEmpty { if (unidades.size == 1) unidades.first().id else "" })
+    }
+    // Histórico da empresa, para os alertas automáticos enquanto preenche
+    val historicoEmpresa = remember { servidor.ordens(sessao) }
     val fotos = rememberSaveable(
         saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() }),
     ) { mutableStateListOf() }
@@ -218,6 +228,16 @@ fun TelaOrdemServico(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (editando == null) {
+                Text(
+                    if (sessao.adm) "Unidade onde o drone está:" else "Unidade (a sua; troque se o drone estiver em outra):",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                EscolherUnidade(unidades, unidadeId, { unidadeId = it })
+            } else {
+                Text("Unidade: ${editando.unidadeNome}", style = MaterialTheme.typography.bodyMedium)
+            }
+
             Titulo("Tipo de manutenção")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TipoManutencao.entries.forEach { t ->
@@ -229,6 +249,7 @@ fun TelaOrdemServico(
                 }
             }
             if (tipo == TipoManutencao.Corretiva) {
+                EscolherCategoria(categoria) { categoria = it }
                 OutlinedTextField(
                     value = problema,
                     onValueChange = { problema = it },
@@ -239,20 +260,36 @@ fun TelaOrdemServico(
             }
 
             Titulo("Peças trocadas")
-            pecas.forEachIndexed { i, p ->
-                LinhaPeca(
-                    indice = i,
-                    peca = p,
-                    podeRemover = pecas.size > 1,
-                    mudar = { pecas[i] = it },
-                    remover = { pecas.removeAt(i) },
-                )
+            Row(Modifier.clickable { semPecas = !semPecas }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = semPecas, onCheckedChange = { semPecas = it })
+                Text("Nenhuma peça trocada na entrada")
             }
-            OutlinedButton(onClick = { pecas.add(Peca("", 1)) }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Adicionar peça")
+            if (!semPecas) {
+                pecas.forEachIndexed { i, p ->
+                    LinhaPeca(
+                        indice = i,
+                        peca = p,
+                        podeRemover = pecas.size > 1,
+                        mudar = { pecas[i] = it },
+                        remover = { pecas.removeAt(i) },
+                    )
+                }
+                OutlinedButton(onClick = { pecas.add(Peca("", 1)) }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Adicionar peça")
+                }
             }
+
+            // Alertas automáticos (retorno, mesmo problema, mesma peça, padrão da frota)
+            val alertas = Inteligencia.analisar(
+                serie, aeronave,
+                if (tipo == TipoManutencao.Preventiva) Inteligencia.CATEGORIA_PREVENTIVA else categoria,
+                if (semPecas) emptyList() else pecas.toList(),
+                historicoEmpresa,
+                ignorarNumero = editando?.numero ?: -1,
+            )
+            if (alertas.isNotEmpty()) CartaoAlertas(alertas)
 
             if (editando == null) {
                 Titulo("Fotos (${fotos.size}/${Fotos.MAXIMO_POR_OS})")
@@ -288,12 +325,18 @@ fun TelaOrdemServico(
                 onClick = {
                     erro = when {
                         cliente.isBlank() -> "Informe o cliente."
+                        telefone.count { it.isDigit() } < 10 -> "Informe o telefone do cliente com DDD."
                         aeronave.isBlank() -> "Informe a aeronave."
                         serie.isBlank() -> "Informe o nº de série da aeronave."
+                        editando == null && unidades.none { it.id == unidadeId } -> "Escolha a unidade."
                         tipo == null -> "Escolha: preventiva ou corretiva."
+                        tipo == TipoManutencao.Corretiva && categoria.isBlank() -> "Escolha a categoria do problema."
                         tipo == TipoManutencao.Corretiva && problema.isBlank() ->
                             "Descreva o problema ou quadro apresentado."
+                        !semPecas && pecas.any { it.nome.isBlank() } ->
+                            "Preencha o nome de todas as peças ou marque \"Nenhuma peça trocada\"."
                         processandoFotos -> "Aguarde as fotos terminarem de carregar."
+                        editando == null && fotos.isEmpty() -> "Adicione pelo menos uma foto da aeronave."
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista de técnicos cadastrados."
                         else -> null
                     }
@@ -346,7 +389,9 @@ fun TelaOrdemServico(
                         telefone = telefone.trim(),
                         tipo = tipo!!,
                         problema = if (tipo == TipoManutencao.Corretiva) problema.trim() else "",
-                        pecas = pecas.filter { it.nome.isNotBlank() }.map { it.copy(nome = it.nome.trim()) },
+                        pecas = if (semPecas) emptyList() else pecas.map { it.copy(nome = it.nome.trim()) },
+                        categoria = if (tipo == TipoManutencao.Preventiva) Inteligencia.CATEGORIA_PREVENTIVA else categoria,
+                        unidadeId = editando?.unidadeId ?: unidadeId,
                         tecnicoId = tecnico.id,
                         tecnicoNome = tecnico.nome,
                         registradaPorNome = sessao.nome,
@@ -490,6 +535,18 @@ fun DetalheOs(os: OrdemServico) {
         }
     }
     Spacer(Modifier.height(12.dp))
+    if (os.alertas.isNotEmpty()) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E6), contentColor = Color(0xFF5C1A12)),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (os.retorno) "Retorno à oficina" else "Alertas do sistema", fontWeight = FontWeight.Bold)
+                os.alertas.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+    }
+    Item("Unidade", os.unidadeNome.ifBlank { "—" })
     Item("Data de entrada", formatarData(os.data))
     Item("Cliente", os.cliente)
     if (os.telefone.isNotBlank()) {
@@ -503,7 +560,7 @@ fun DetalheOs(os: OrdemServico) {
         HorizontalDivider()
     }
     Item("Aeronave", os.aeronave + if (os.serie.isNotBlank()) "\nNº de série: ${os.serie}" else "")
-    Item("Manutenção", os.tipo.rotulo)
+    Item("Manutenção", os.tipo.rotulo + if (os.tipo == TipoManutencao.Corretiva && os.categoria.isNotBlank()) " · ${os.categoria}" else "")
     if (os.tipo == TipoManutencao.Corretiva) Item("Problema / quadro apresentado", os.problema)
     Item(
         "Peças trocadas",
@@ -539,7 +596,7 @@ fun DetalheOs(os: OrdemServico) {
 
     os.entrega?.let { e ->
         Titulo("Entrega")
-        Item("Retirado por", "${e.retiradoPor} em ${dh.format(e.em)}")
+        Item("Retirado por", "${e.retiradoPor} em ${dh.format(e.em)}" + if (e.unidadeNome.isNotBlank()) "\nEntregue pela unidade ${e.unidadeNome}" else "")
         Text(
             "Assinatura do cliente",
             style = MaterialTheme.typography.labelLarge,
@@ -547,6 +604,26 @@ fun DetalheOs(os: OrdemServico) {
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
         )
         ImagemAssinatura(e.assinatura)
+    }
+
+    if (os.versoes.isNotEmpty()) {
+        Titulo("Versões anteriores (auditoria)")
+        Text(
+            "Nada é apagado: como a entrada estava antes de cada edição.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        os.versoes.reversed().forEachIndexed { i, v ->
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text("Versão ${os.versoes.size - i} · assinada por ${v.tecnicoNome} em ${dh.format(v.assinadaEm)}", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${v.cliente} · ${v.telefone} · ${v.aeronave} (${v.serie}) · ${v.tipo.rotulo}" +
+                        (if (v.categoria.isNotBlank() && v.tipo == TipoManutencao.Corretiva) " · ${v.categoria}" else "") +
+                        (if (v.problema.isNotBlank()) " · ${v.problema}" else "") +
+                        " · Peças: " + (if (v.pecas.isEmpty()) "nenhuma" else v.pecas.joinToString(", ") { "${it.quantidade}× ${it.nome}" }),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 
     if (os.historico.isNotEmpty()) {
@@ -633,4 +710,39 @@ fun Item(rotulo: String, valor: String) {
         Text(valor, style = MaterialTheme.typography.bodyLarge)
     }
     HorizontalDivider()
+}
+
+/** Categoria do problema (obrigatória na corretiva): base dos alertas e dos gráficos. */
+@Composable
+fun EscolherCategoria(atual: String, escolher: (String) -> Unit) {
+    var aberto by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { aberto = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Categoria do problema: " + atual.ifBlank { "escolha" } + "  ▾")
+        }
+        DropdownMenu(expanded = aberto, onDismissRequest = { aberto = false }) {
+            Inteligencia.CATEGORIAS.keys.forEach { c ->
+                DropdownMenuItem(text = { Text(c) }, onClick = { escolher(c); aberto = false })
+            }
+        }
+    }
+}
+
+/** Avisos automáticos do sistema, com o que verificar. */
+@Composable
+fun CartaoAlertas(alertas: List<Inteligencia.Alerta>) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E6), contentColor = Color(0xFF5C1A12)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Atenção: alerta do sistema", fontWeight = FontWeight.Bold)
+            alertas.forEach { a ->
+                Text("${a.titulo}: ${a.texto}")
+                if (a.verificar.isNotEmpty()) {
+                    Text("Verificar: " + a.verificar.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
 }

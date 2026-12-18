@@ -73,11 +73,11 @@ object Pdf {
 
         novaPagina()
         val dataHora = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR"))
-        bloco("Status", os.status.rotulo)
+        bloco("Status", os.status.rotulo + if (os.unidadeNome.isNotBlank()) " · Unidade ${os.unidadeNome}" else "")
         bloco("Data de entrada", formatarData(os.data))
         bloco("Cliente", os.cliente + if (os.telefone.isNotBlank()) " · ${os.telefone}" else "")
         bloco("Aeronave", os.aeronave + if (os.serie.isNotBlank()) " · Nº de série ${os.serie}" else "")
-        bloco("Tipo de manutenção", os.tipo.rotulo)
+        bloco("Tipo de manutenção", os.tipo.rotulo + if (os.tipo == TipoManutencao.Corretiva && os.categoria.isNotBlank()) " · ${os.categoria}" else "")
         if (os.tipo == TipoManutencao.Corretiva) bloco("Problema / quadro apresentado", os.problema)
 
         // Peças em tabela
@@ -111,6 +111,13 @@ object Pdf {
         }
         bloco("Responsável técnico", assin)
 
+        if (os.versoes.isNotEmpty()) {
+            bloco(
+                "Auditoria",
+                "Entrada editada ${os.versoes.size} vez(es); as versões anteriores ficam guardadas no sistema e não podem ser apagadas.",
+            )
+        }
+
         // Finalização
         os.finalizacao?.let { f ->
             bloco("Serviço executado", f.servicoExecutado)
@@ -132,7 +139,11 @@ object Pdf {
 
         // Entrega com a assinatura do cliente
         os.entrega?.let { e ->
-            bloco("Entrega", "Retirado por ${e.retiradoPor} em ${dataHora.format(e.em)}.")
+            bloco(
+                "Entrega",
+                "Retirado por ${e.retiradoPor} em ${dataHora.format(e.em)}" +
+                    (if (e.unidadeNome.isNotBlank()) ", na unidade ${e.unidadeNome}." else "."),
+            )
             val assinatura = BitmapFactory.decodeFile(Fotos.arquivo(ctx, e.assinatura).path)
             if (assinatura != null) {
                 val w = 200f

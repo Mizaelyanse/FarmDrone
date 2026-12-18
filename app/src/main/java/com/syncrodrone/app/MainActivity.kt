@@ -23,7 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Configuracoes, Equipe, Avisos }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Configuracoes, Equipe, Avisos }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -81,6 +81,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
     var avisosNovos by remember { mutableIntStateOf(0) }
     fun checarAvisos() {
         if (!s.adm) return
+        servidor.verificarAtrasos(s)
         if (Notificacoes.permitido(context)) {
             Notificacoes.mostrar(context, servidor.avisosParaNotificar(s), s.empresaNome)
         }
@@ -126,6 +127,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
             Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
             Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
             Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
+            Tela.Graficos -> TelaGraficos(servidor, s, voltar)
             Tela.Avisos -> TelaAvisos(servidor, s, voltar) { n ->
                 abrirNosRegistros = n
                 estados.removeState(Tela.Registros.name)

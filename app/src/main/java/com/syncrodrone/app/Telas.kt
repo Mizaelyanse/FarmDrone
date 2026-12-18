@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,10 +63,22 @@ private class ItemMenu(
 )
 
 // Menus da tela inicial. Para um menu novo: some um item aqui e uma tela no enum Tela.
+/** Ícone de gráfico de barras (desenhado aqui, o pacote básico de ícones não tem). */
+private val IconeGrafico: ImageVector by lazy {
+    ImageVector.Builder("grafico", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black)) {
+            moveTo(4f, 20f); lineTo(4f, 12f); lineTo(8f, 12f); lineTo(8f, 20f); close()
+            moveTo(10f, 20f); lineTo(10f, 4f); lineTo(14f, 4f); lineTo(14f, 20f); close()
+            moveTo(16f, 20f); lineTo(16f, 9f); lineTo(20f, 9f); lineTo(20f, 20f); close()
+        }
+    }.build()
+}
+
 private val menus = listOf(
     ItemMenu(Tela.OrdemServico, "Registrar ordem de serviço", "Nova entrada de drone na oficina", Icons.Filled.Add),
     ItemMenu(Tela.Andamento, "OS em andamento", "Drones na oficina e o que falta", Icons.Filled.Build),
-    ItemMenu(Tela.Registros, "Registros", "Histórico de todas as OS por mês", Icons.AutoMirrored.Filled.List),
+    ItemMenu(Tela.Registros, "Registros", "Arquivo de todas as OS por ano e mês", Icons.AutoMirrored.Filled.List),
+    ItemMenu(Tela.Graficos, "Gráficos", "Como estão as manutenções (só ADM)", IconeGrafico),
     ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
 )
 
@@ -149,7 +162,7 @@ fun TelaInicio(
                     )
                 }
             }
-            menus.forEach { item ->
+            menus.filter { it.tela != Tela.Graficos || sessao.adm }.forEach { item ->
                 Card(
                     onClick = { abrir(item.tela) },
                     colors = CardDefaults.cardColors(
@@ -267,8 +280,8 @@ fun TelaConfiguracoes(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Técnicos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Cadastrar, mudar nome, usuário e senha", style = MaterialTheme.typography.bodyMedium)
+                    Text("Técnicos e unidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Unidades, técnicos, senhas e bloqueio", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

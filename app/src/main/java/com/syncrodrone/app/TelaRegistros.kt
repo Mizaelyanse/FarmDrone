@@ -1,5 +1,17 @@
 package com.syncrodrone.app
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,8 +91,11 @@ fun TelaRegistros(
     var filtroStatus by rememberSaveable { mutableStateOf<StatusOs?>(null) }
     var filtroTecnico by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendoDia by remember { mutableStateOf(false) }
-    var abertos by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var fechados by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var filtroUnidade by rememberSaveable { mutableStateOf<String?>(null) }
+    // Pastas: ano ("2026") e mês ("2026-12") abertos
+    var pastaAno by rememberSaveable { mutableStateOf<String?>(null) }
+    var pastaMes by rememberSaveable { mutableStateOf<String?>(null) }
+    var transferindo by remember { mutableStateOf(false) }
 
     fun recarregar() { ordens = servidor.ordens(sessao) }
 
@@ -127,8 +142,16 @@ fun TelaRegistros(
             abrirHistorico = { historicoSerie = os.serie; aberta = null; aviso = null },
             confirmar = { servidor.confirmarEdicao(sessao, os.numero); recarregar(); aviso = "Edição confirmada." },
             recusar = { servidor.recusarEdicao(sessao, os.numero); recarregar(); aviso = "Edição recusada. A OS continua como estava." },
-            excluir = { servidor.excluirOrdem(sessao, os.numero); recarregar(); aberta = null; aviso = null },
+            transferir = { transferindo = true },
         )
+        if (transferindo) {
+            DialogoTransferir(servidor.unidades(sessao.empresa), os.unidadeId, cancelar = { transferindo = false }) { u, obs ->
+                servidor.transferirUnidade(sessao, os.numero, u, obs)
+                recarregar()
+                transferindo = false
+                aviso = "OS transferida para ${servidor.unidade(sessao.empresa, u)?.nome}."
+            }
+        }
         if (mudandoStatus) {
             DialogoStatus(os.status, cancelar = { mudandoStatus = false }) { st, obs ->
                 servidor.mudarStatus(sessao, os.numero, st, obs)
@@ -152,43 +175,35 @@ fun TelaRegistros(
         return
     }
 
-    TelaComVoltar("Registros", voltar) {
-        // ---------- Busca ----------
+    // Voltar sai do mês, depois do ano, depois da tela
+    BackHandler(enabled = pastaAno != null) { if (pastaMes != null) pastaMes = null else pastaAno = null }
+    val unidades = remember { servidor.unidades(sessao.empresa) }
+    val titulo = when {
+        pastaMes != null -> nomeMes(ordens.firstOrNull { chaveMes(it.data) == pastaMes }?.data ?: 0)
+        pastaAno != null -> "Registros $pastaAno"
+        else -> "Registros"
+    }
+    TelaComVoltar(titulo, { if (pastaMes != null) pastaMes = null else if (pastaAno != null) pastaAno = null else voltar() }) {
+        // ---------- Busca (procura em todos os anos, sem abrir pasta) ----------
         OutlinedTextField(
             value = busca,
             onValueChange = { busca = it },
             label = { Text("Buscar cliente, aeronave, série ou nº") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(
-            Modifier.padding(top = 8.dp),
+            Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val d = dia
             if (d == null) {
-                OutlinedButton(onClick = { escolhendoDia = true }) { Text("Filtrar por data") }
+                FilterChip(selected = false, onClick = { escolhendoDia = true }, label = { Text("Data ▾") })
             } else {
-                InputChip(
-                    selected = true,
-                    onClick = { dia = null },
-                    label = { Text("Dia ${formatarData(d)}  ✕") },
-                )
+                InputChip(selected = true, onClick = { dia = null }, label = { Text("Dia ${formatarData(d)}  ✕") })
             }
-            val pendentes = ordens.count { it.pendente }
-            if (pendentes > 0) {
-                FilterChip(
-                    selected = soPendentes,
-                    onClick = { soPendentes = !soPendentes },
-                    label = { Text("Pendentes ($pendentes)") },
-                )
-            }
-        }
-        Row(
-            Modifier.padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
             MenuFiltro(
                 rotulo = "Status",
                 valor = filtroStatus?.rotulo,
@@ -201,12 +216,28 @@ fun TelaRegistros(
                 opcoes = ordens.flatMap { listOfNotNull(it.tecnicoNome, it.finalizacao?.tecnicoNome) }.distinct().sorted(),
                 escolher = { filtroTecnico = it },
             )
+            if (unidades.size > 1) {
+                MenuFiltro(
+                    rotulo = "Unidade",
+                    valor = filtroUnidade,
+                    opcoes = unidades.map { it.nome },
+                    escolher = { filtroUnidade = it },
+                )
+            }
+            val pendentes = ordens.count { it.pendente }
+            if (pendentes > 0) {
+                FilterChip(
+                    selected = soPendentes,
+                    onClick = { soPendentes = !soPendentes },
+                    label = { Text("Pendentes ($pendentes)") },
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
 
         // ---------- Pendentes para o ADM confirmar ----------
         val pendentes = ordens.filter { it.pendente }
-        if (sessao.adm && pendentes.isNotEmpty() && !soPendentes) {
+        if (sessao.adm && pendentes.isNotEmpty() && !soPendentes && pastaAno == null) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -231,13 +262,14 @@ fun TelaRegistros(
             }
         }
 
-        // ---------- Lista por mês ----------
         val b = normalizar(busca)
-        val filtrando = b.isNotEmpty() || dia != null || soPendentes || filtroStatus != null || filtroTecnico != null
+        val filtrando = b.isNotEmpty() || dia != null || soPendentes || filtroStatus != null ||
+            filtroTecnico != null || filtroUnidade != null
         val lista = ordens
             .filter { !soPendentes || it.pendente }
             .filter { filtroStatus == null || it.status == filtroStatus }
             .filter { t -> filtroTecnico == null || t.tecnicoNome == filtroTecnico || t.finalizacao?.tecnicoNome == filtroTecnico }
+            .filter { filtroUnidade == null || it.unidadeNome == filtroUnidade }
             .filter { dia == null || it.data == dia }
             .filter {
                 b.isEmpty() || listOf(it.cliente, it.aeronave, it.serie, "%04d".format(it.numero))
@@ -248,35 +280,28 @@ fun TelaRegistros(
         if (ordens.isEmpty()) Text("Nenhuma ordem de serviço registrada ainda.")
         else if (lista.isEmpty()) Text("Nada encontrado.")
 
-        val meses = lista.groupBy { chaveMes(it.data) }
-        val primeiro = meses.keys.firstOrNull()
-        meses.forEach { (chave, doMes) ->
-            // O mês mais recente começa aberto; buscando, todos abrem
-            val aberto = filtrando || chave in abertos || (chave == primeiro && chave !in fechados)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (aberto) { fechados = fechados + chave; abertos = abertos - chave }
-                        else { abertos = abertos + chave; fechados = fechados - chave }
-                    }
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(if (aberto) "▾" else "▸", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    nomeMes(doMes.first().data),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    if (doMes.size == 1) "1 OS" else "${doMes.size} OS",
-                    color = MaterialTheme.colorScheme.primary,
-                )
+        when {
+            // Buscando/filtrando: resultado direto, sem pastas
+            filtrando -> {
+                Text("${lista.size} resultado(s)", style = MaterialTheme.typography.bodySmall)
+                lista.forEach { o -> CartaoOs(o) { aberta = o.numero; aviso = null } }
             }
-            if (aberto) doMes.forEach { o -> CartaoOs(o) { aberta = o.numero; aviso = null } }
+            // Dentro do mês: as OS
+            pastaMes != null -> {
+                GradeArquivos(lista.filter { chaveMes(it.data) == pastaMes }) { aberta = it; aviso = null }
+            }
+            // Dentro do ano: pastas dos meses
+            pastaAno != null -> {
+                val meses = lista.filter { chaveMes(it.data).startsWith(pastaAno!!) }.groupBy { chaveMes(it.data) }
+                GradePastas(meses.map { (k, l) -> Triple(k, nomeMes(l.first().data).substringBefore(" de "), l.size) }) {
+                    pastaMes = it
+                }
+            }
+            // Raiz: pastas dos anos que têm OS
+            else -> {
+                val anos = lista.groupBy { chaveMes(it.data).take(4) }
+                GradePastas(anos.map { (k, l) -> Triple(k, k, l.size) }) { pastaAno = it }
+            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -299,8 +324,29 @@ fun TelaRegistros(
 /** OS abertas, agrupadas por status: o ADM vê de longe o que falta em cada aeronave. */
 @Composable
 private fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: () -> Unit, abrir: (Int) -> Unit) {
+    var unidade by rememberSaveable { mutableStateOf<String?>(null) }
     TelaComVoltar("OS em andamento", voltar) {
-        val abertas = ordens.filter { it.status.aberta }
+        val nomesUnidades = ordens.filter { it.status.aberta }.map { it.unidadeNome }.filter { it.isNotBlank() }.distinct().sorted()
+        if (nomesUnidades.size > 1) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(selected = unidade == null, onClick = { unidade = null }, label = { Text("Todas") })
+                nomesUnidades.forEach { u ->
+                    FilterChip(selected = unidade == u, onClick = { unidade = u }, label = { Text(u) })
+                }
+            }
+        }
+        val abertas = ordens.filter { it.status.aberta && (unidade == null || it.unidadeNome == unidade) }
+        val atrasadas = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it) }
+        if (atrasadas > 0) {
+            Text(
+                "$atrasadas OS atrasada(s): mais de ${Inteligencia.ATRASO_DIAS_UTEIS} dias úteis na oficina",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         Text(
             if (abertas.isEmpty()) "Nenhuma OS em andamento."
             else "${abertas.size} OS na oficina · ${abertas.count { it.status == StatusOs.Pronto }} prontas para entrega",
@@ -323,11 +369,13 @@ private fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: (
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text("${o.aeronave} · série ${o.serie.ifBlank { "—" }}")
-                            val dias = ((System.currentTimeMillis() - o.data) / 86_400_000L).coerceAtLeast(0)
+                            val uteis = Inteligencia.diasNaOficina(o)
                             Text(
-                                "Entrada ${formatarData(o.data)} · " + if (dias == 0L) "hoje" else "há $dias dia(s)",
+                                "${o.unidadeNome} · entrada ${formatarData(o.data)} · " +
+                                    if (uteis == 0) "hoje" else "$uteis dia(s) útil(eis)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            SelosAlerta(o)
                             o.historico.lastOrNull()?.obs?.takeIf { it.isNotBlank() }?.let {
                                 Text("“$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
@@ -345,6 +393,7 @@ private fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: (
 private fun DialogoStatus(atual: StatusOs, cancelar: () -> Unit, salvar: (StatusOs, String) -> Unit) {
     var st by remember { mutableStateOf(atual) }
     var obs by remember { mutableStateOf("") }
+    var erro by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = cancelar,
         title = { Text("Mudar status") },
@@ -365,9 +414,12 @@ private fun DialogoStatus(atual: StatusOs, cancelar: () -> Unit, salvar: (Status
                     label = { Text("O que falta / observação") },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = { salvar(st, obs) }) { Text("Salvar") } },
+        confirmButton = {
+            TextButton(onClick = { erro = try { salvar(st, obs); null } catch (e: ErroServidor) { e.message } }) { Text("Salvar") }
+        },
         dismissButton = { TextButton(onClick = cancelar) { Text("Cancelar") } },
     )
 }
@@ -387,7 +439,15 @@ private fun CartaoOs(o: OrdemServico, abrir: () -> Unit) {
                 SeloStatus(o.status)
             }
             Text("${o.cliente} — ${o.aeronave}")
-            if (o.serie.isNotBlank()) Text("Série ${o.serie}", style = MaterialTheme.typography.bodySmall)
+            Text(
+                listOfNotNull(
+                    o.serie.takeIf { it.isNotBlank() }?.let { "Série $it" },
+                    o.unidadeNome.takeIf { it.isNotBlank() },
+                    o.categoria.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            SelosAlerta(o)
             Text(
                 "${o.tipo.rotulo} · ${o.tecnicoNome}",
                 style = MaterialTheme.typography.bodySmall,
@@ -412,9 +472,8 @@ private fun DetalheRegistro(
     abrirHistorico: () -> Unit,
     confirmar: () -> Unit,
     recusar: () -> Unit,
-    excluir: () -> Unit,
+    transferir: () -> Unit,
 ) {
-    var excluindo by remember { mutableStateOf(false) }
     TelaComVoltar("OS nº %04d".format(os.numero), voltar) {
         aviso?.let {
             Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 12.dp))
@@ -467,6 +526,16 @@ private fun DetalheRegistro(
                         Text("Andamento", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         SeloStatus(os.status)
                     }
+                    Text("Unidade: ${os.unidadeNome}", style = MaterialTheme.typography.bodyMedium)
+                    if (Inteligencia.atrasada(os)) {
+                        Text(
+                            "Atrasada: ${Inteligencia.diasNaOficina(os)} dias úteis na oficina " +
+                                "(limite ${Inteligencia.ATRASO_DIAS_UTEIS}). Causa provável: ${Inteligencia.causaAtraso(os)}.",
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    OutlinedButton(onClick = transferir, modifier = Modifier.fillMaxWidth()) { Text("Transferir de unidade") }
                     if (os.status != StatusOs.Pronto) {
                         OutlinedButton(onClick = mudarStatus, modifier = Modifier.fillMaxWidth()) { Text("Mudar status") }
                         Button(onClick = finalizar, modifier = Modifier.fillMaxWidth()) { Text("Finalizar serviço") }
@@ -489,21 +558,7 @@ private fun DetalheRegistro(
         OutlinedButton(onClick = editar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada")
         }
-        if (sessao.adm) {
-            OutlinedButton(onClick = { excluindo = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text("Excluir OS", color = MaterialTheme.colorScheme.error)
-            }
-        }
         Spacer(Modifier.height(24.dp))
-    }
-    if (excluindo) {
-        AlertDialog(
-            onDismissRequest = { excluindo = false },
-            title = { Text("Excluir OS nº %04d?".format(os.numero)) },
-            text = { Text("Essa ação não pode ser desfeita.") },
-            confirmButton = { TextButton(onClick = { excluindo = false; excluir() }) { Text("Excluir") } },
-            dismissButton = { TextButton(onClick = { excluindo = false }) { Text("Cancelar") } },
-        )
     }
 }
 
@@ -577,4 +632,139 @@ private fun HistoricoAeronave(serie: String, todas: List<OrdemServico>, voltar: 
         lista.forEach { o -> CartaoOs(o) { abrir(o.numero) } }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** Selos de atraso e retorno no cartão da OS. */
+@Composable
+fun SelosAlerta(o: OrdemServico) {
+    val atraso = o.finalizacao == null && o.status.aberta && Inteligencia.atrasada(o)
+    if (!atraso && !o.retorno && o.alertas.isEmpty()) return
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (atraso) Selo("ATRASADA · ${Inteligencia.causaAtraso(o)}", Color(0xFFFFDAD6), Color(0xFF8C1D18))
+        if (o.retorno) Selo("RETORNO", Color(0xFFFFE2C2), Color(0xFF7A3E00))
+        else if (o.alertas.isNotEmpty()) Selo("ALERTA", Color(0xFFFFE2C2), Color(0xFF7A3E00))
+    }
+}
+
+@Composable
+private fun Selo(texto: String, fundo: Color, cor: Color) {
+    Text(
+        texto,
+        color = cor,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .background(fundo, androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** Ícone de pasta desenhado (como as pastas do computador). */
+@Composable
+fun IconePasta(cor: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val aba = Path().apply {
+            moveTo(0f, h * 0.18f); lineTo(w * 0.38f, h * 0.18f); lineTo(w * 0.46f, h * 0.30f); lineTo(0f, h * 0.30f); close()
+        }
+        drawPath(aba, cor.copy(alpha = 0.75f))
+        drawRoundRect(cor, topLeft = Offset(0f, h * 0.28f), size = Size(w, h * 0.66f), cornerRadius = CornerRadius(w * 0.06f))
+        drawRoundRect(
+            Color.White.copy(alpha = 0.18f), topLeft = Offset(0f, h * 0.28f),
+            size = Size(w, h * 0.12f), cornerRadius = CornerRadius(w * 0.06f),
+        )
+    }
+}
+
+/** Grade de pastas (anos ou meses). [itens]: chave, nome, quantidade de OS. */
+@Composable
+private fun GradePastas(itens: List<Triple<String, String, Int>>, abrir: (String) -> Unit) {
+    itens.chunked(3).forEach { linha ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            linha.forEach { (chave, nome, qtd) ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable { abrir(chave) }
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    IconePasta(Color(0xFF1877F2), Modifier.size(72.dp, 60.dp))
+                    Text(nome, fontWeight = FontWeight.SemiBold)
+                    Text("$qtd OS", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            repeat(3 - linha.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** OS do mês, cada uma como um arquivo dentro da pasta. */
+@Composable
+private fun GradeArquivos(lista: List<OrdemServico>, abrir: (Int) -> Unit) {
+    lista.chunked(2).forEach { linha ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            linha.forEach { o ->
+                Card(onClick = { abrir(o.numero) }, modifier = Modifier.weight(1f)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconePasta(Color(0xFFE8A13A), Modifier.size(30.dp, 26.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("OS nº %04d".format(o.numero), fontWeight = FontWeight.Bold)
+                        }
+                        Text(o.cliente, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                        Text("${formatarData(o.data)} · ${o.unidadeNome}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        Spacer(Modifier.height(4.dp))
+                        SeloStatus(o.status)
+                        SelosAlerta(o)
+                    }
+                }
+            }
+            if (linha.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Transferir o drone para outra unidade (motivo obrigatório). */
+@Composable
+private fun DialogoTransferir(
+    unidades: List<Unidade>,
+    atual: String,
+    cancelar: () -> Unit,
+    salvar: (String, String) -> Unit,
+) {
+    var destino by remember { mutableStateOf(unidades.firstOrNull { it.id != atual }?.id ?: "") }
+    var obs by remember { mutableStateOf("") }
+    var erro by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = cancelar,
+        title = { Text("Transferir de unidade") },
+        text = {
+            Column {
+                unidades.filter { it.id != atual }.forEach { u ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { destino = u.id }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = destino == u.id, onClick = { destino = u.id })
+                        Text(u.nome)
+                    }
+                }
+                OutlinedTextField(
+                    value = obs,
+                    onValueChange = { obs = it },
+                    label = { Text("Motivo da transferência") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                erro = try { salvar(destino, obs); null } catch (e: ErroServidor) { e.message }
+            }) { Text("Transferir") }
+        },
+        dismissButton = { TextButton(onClick = cancelar) { Text("Cancelar") } },
+    )
 }

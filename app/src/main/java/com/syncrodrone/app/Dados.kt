@@ -16,6 +16,9 @@ enum class Papel(val rotulo: String) { ADM("Administrador"), TECNICO("Técnico")
 
 data class Empresa(val codigo: String, val nome: String, val ativa: Boolean)
 
+/** Oficina da empresa (cidade, "Oficina 1"... o nome que o ADM quiser). */
+data class Unidade(val id: String, val nome: String)
+
 data class Usuario(
     val id: String,
     val empresa: String,
@@ -25,6 +28,7 @@ data class Usuario(
     val ativo: Boolean,
     val sal: String,
     val hash: String,
+    val unidadeId: String = "", // técnico: a unidade onde trabalha; ADM: vazio (vê todas)
 )
 
 /** Quem está usando o app agora. */
@@ -35,6 +39,7 @@ data class Sessao(
     val login: String,
     val nome: String,
     val papel: Papel,
+    val unidadeId: String = "",
 ) {
     val adm get() = papel == Papel.ADM
 }
@@ -86,7 +91,13 @@ data class Finalizacao(
 )
 
 /** Retirada do drone pelo cliente, com assinatura na tela. */
-data class Entrega(val retiradoPor: String, val assinatura: String, val em: Long, val registradaPorNome: String)
+data class Entrega(
+    val retiradoPor: String,
+    val assinatura: String,
+    val em: Long,
+    val registradaPorNome: String,
+    val unidadeNome: String = "", // unidade que entregou
+)
 
 fun formatarHoras(minutos: Int) = if (minutos % 60 == 0) "${minutos / 60} h" else "${minutos / 60} h ${minutos % 60} min"
 
@@ -118,15 +129,26 @@ data class OrdemServico(
     val proposta: OrdemServico? = null,
     val propostaPorNome: String = "",
     val propostaEm: Long = 0,
+    // Unidade onde o drone está; categoria do problema; alertas automáticos
+    val unidadeId: String = "",
+    val unidadeNome: String = "",
+    val categoria: String = "",
+    val retorno: Boolean = false,
+    val alertas: List<String> = emptyList(),
+    // Auditoria: como a entrada estava antes de cada edição aplicada (nada é apagado)
+    val versoes: List<OrdemServico> = emptyList(),
 ) {
     val pendente get() = proposta != null
 
     /** Aplica os dados de entrada de [e] mantendo fotos, andamento, finalização e entrega desta OS. */
     fun comEntradaDe(e: OrdemServico) = copy(
         data = e.data, aeronave = e.aeronave, serie = e.serie, cliente = e.cliente, telefone = e.telefone,
-        tipo = e.tipo, problema = e.problema, pecas = e.pecas,
+        tipo = e.tipo, problema = e.problema, pecas = e.pecas, categoria = e.categoria,
         tecnicoId = e.tecnicoId, tecnicoNome = e.tecnicoNome, assinadaEm = e.assinadaEm,
     )
+
+    /** Retrato da entrada atual, para guardar no histórico de versões. */
+    fun retrato() = copy(proposta = null, versoes = emptyList(), historico = emptyList(), finalizacao = null, entrega = null)
 }
 
 /** Aviso para o administrador (vira notificação no celular dele). */
@@ -197,7 +219,7 @@ class Servidor(context: Context) {
     fun sair() = prefs.edit().remove(S_EMPRESA).remove(S_USUARIO).apply()
 
     private fun sessaoDe(e: Empresa, u: Usuario) =
-        Sessao(e.codigo, e.nome, u.id, u.login, u.nome, u.papel)
+        Sessao(e.codigo, e.nome, u.id, u.login, u.nome, u.papel, u.unidadeId)
 
     // ---------- Usuários da empresa ----------
 
@@ -208,7 +230,7 @@ class Servidor(context: Context) {
             Usuario(
                 o.getString("id"), empresa, o.getString("login"), o.getString("nome"),
                 Papel.valueOf(o.getString("papel")), o.getBoolean("ativo"),
-                o.getString("sal"), o.getString("hash"),
+                o.getString("sal"), o.getString("hash"), o.optString("unidade"),
             )
         }.sortedBy { it.nome.lowercase() }
     }
@@ -216,28 +238,30 @@ class Servidor(context: Context) {
     /** Pessoas que podem assinar OS (ativas). */
     fun assinantes(s: Sessao) = usuarios(s.empresa).filter { it.ativo }
 
-    fun criarTecnico(s: Sessao, nome: String, login: String, senha: String) {
+    fun criarTecnico(s: Sessao, nome: String, login: String, senha: String, unidadeId: String) {
         exigeAdm(s)
         val lista = usuarios(s.empresa)
         val l = normalizar(login)
         validaUsuario(lista, null, nome, l)
         validaSenha(senha)
+        if (unidades(s.empresa).none { it.id == unidadeId }) throw ErroServidor("Escolha a unidade do técnico.")
         val (sal, hash) = gerarHash(senha)
         salvarUsuarios(
             s.empresa,
-            lista + Usuario(UUID.randomUUID().toString(), s.empresa, l, nome.trim(), Papel.TECNICO, true, sal, hash),
+            lista + Usuario(UUID.randomUUID().toString(), s.empresa, l, nome.trim(), Papel.TECNICO, true, sal, hash, unidadeId),
         )
     }
 
     /** ADM muda nome, usuário, senha (se informada) e bloqueio de um técnico. */
-    fun editarTecnico(s: Sessao, id: String, nome: String, login: String, novaSenha: String, ativo: Boolean) {
+    fun editarTecnico(s: Sessao, id: String, nome: String, login: String, novaSenha: String, ativo: Boolean, unidadeId: String) {
         exigeAdm(s)
         val lista = usuarios(s.empresa)
         val atual = lista.firstOrNull { it.id == id } ?: throw ErroServidor("Técnico não encontrado.")
         if (atual.papel == Papel.ADM) throw ErroServidor("Administradores só são alterados pelo suporte SYNCRO Drone.")
         val l = normalizar(login)
         validaUsuario(lista, id, nome, l)
-        var novo = atual.copy(nome = nome.trim(), login = l, ativo = ativo)
+        if (unidades(s.empresa).none { it.id == unidadeId }) throw ErroServidor("Escolha a unidade do técnico.")
+        var novo = atual.copy(nome = nome.trim(), login = l, ativo = ativo, unidadeId = unidadeId)
         if (novaSenha.isNotEmpty()) {
             validaSenha(novaSenha)
             val (sal, hash) = gerarHash(novaSenha)
@@ -246,12 +270,62 @@ class Servidor(context: Context) {
         salvarUsuarios(s.empresa, lista.map { if (it.id == id) novo else it })
     }
 
-    fun excluirTecnico(s: Sessao, id: String) {
+    // ---------- Unidades ----------
+
+    fun unidades(empresa: String): List<Unidade> {
+        val arr = JSONArray(prefs.getString(K_UNIDADES + empresa, "[]"))
+        return (0 until arr.length()).map { Unidade(arr.getJSONObject(it).getString("id"), arr.getJSONObject(it).getString("nome")) }
+            .sortedBy { it.nome.lowercase() }
+    }
+
+    fun unidade(empresa: String, id: String) = unidades(empresa).firstOrNull { it.id == id }
+
+    /** ADM cria uma unidade com o nome que quiser. Devolve a unidade criada. */
+    fun criarUnidade(s: Sessao, nome: String): Unidade {
         exigeAdm(s)
-        val lista = usuarios(s.empresa)
-        if (lista.firstOrNull { it.id == id }?.papel == Papel.ADM)
-            throw ErroServidor("Administradores só são alterados pelo suporte SYNCRO Drone.")
-        salvarUsuarios(s.empresa, lista.filter { it.id != id })
+        val n = nome.trim()
+        if (n.length < 2) throw ErroServidor("Digite o nome da unidade.")
+        val lista = unidades(s.empresa)
+        if (lista.any { normalizar(it.nome) == normalizar(n) }) throw ErroServidor("Já existe uma unidade com esse nome.")
+        val u = Unidade(UUID.randomUUID().toString(), n)
+        gravarUnidades(s.empresa, lista + u)
+        return u
+    }
+
+    fun renomearUnidade(s: Sessao, id: String, nome: String) {
+        exigeAdm(s)
+        val n = nome.trim()
+        if (n.length < 2) throw ErroServidor("Digite o nome da unidade.")
+        val lista = unidades(s.empresa)
+        if (lista.any { it.id != id && normalizar(it.nome) == normalizar(n) }) throw ErroServidor("Já existe uma unidade com esse nome.")
+        gravarUnidades(s.empresa, lista.map { if (it.id == id) it.copy(nome = n) else it })
+        // OS abertas passam a mostrar o nome novo
+        gravarOrdens(s, ordens(s).map { if (it.unidadeId == id && it.status.aberta) it.copy(unidadeNome = n) else it })
+    }
+
+    private fun gravarUnidades(empresa: String, lista: List<Unidade>) {
+        val arr = JSONArray()
+        lista.forEach { arr.put(JSONObject().put("id", it.id).put("nome", it.nome)) }
+        prefs.edit().putString(K_UNIDADES + empresa, arr.toString()).apply()
+    }
+
+    /** O drone foi levado para outra unidade: fica no histórico. */
+    fun transferirUnidade(s: Sessao, numero: Int, unidadeId: String, obs: String) {
+        val destino = unidade(s.empresa, unidadeId) ?: throw ErroServidor("Escolha a unidade de destino.")
+        if (obs.isBlank()) throw ErroServidor("Informe o motivo da transferência.")
+        var origem = ""
+        atualizar(s, numero) {
+            if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
+            if (it.unidadeId == unidadeId) throw ErroServidor("A OS já está nessa unidade.")
+            origem = it.unidadeNome
+            it.copy(
+                unidadeId = destino.id, unidadeNome = destino.nome,
+                historico = it.historico + EventoStatus(
+                    it.status, "Transferida de ${it.unidadeNome} para ${destino.nome}: ${obs.trim()}", s.nome, agora(),
+                ),
+            )
+        }
+        avisar(s, numero, "OS nº %04d mudou de unidade".format(numero), "De $origem para ${destino.nome}. ${obs.trim()} (${s.nome})")
     }
 
     /** Assinatura: a senha de login daquela pessoa. */
@@ -282,7 +356,7 @@ class Servidor(context: Context) {
             arr.put(
                 JSONObject().put("id", it.id).put("login", it.login).put("nome", it.nome)
                     .put("papel", it.papel.name).put("ativo", it.ativo)
-                    .put("sal", it.sal).put("hash", it.hash),
+                    .put("sal", it.sal).put("hash", it.hash).put("unidade", it.unidadeId),
             )
         }
         prefs.edit().putString(K_USUARIOS + empresa, arr.toString()).apply()
@@ -298,13 +372,23 @@ class Servidor(context: Context) {
     /** Salva a OS com o próximo número da empresa e devolve esse número. */
     fun salvarOrdem(s: Sessao, os: OrdemServico): Int {
         val numero = prefs.getInt(K_ULTIMO + s.empresa, 0) + 1
+        val unidade = unidade(s.empresa, os.unidadeId) ?: throw ErroServidor("Escolha a unidade.")
+        val todas = ordens(s)
+        val alertas = Inteligencia.analisar(os.serie, os.aeronave, os.categoria, os.pecas, todas)
         val nova = os.copy(
             numero = numero, registradaPorNome = s.nome, status = StatusOs.Recebido,
-            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na oficina", s.nome, os.assinadaEm)),
+            unidadeNome = unidade.nome,
+            retorno = alertas.any { it.titulo == "Retorno" },
+            alertas = alertas.map { it.resumo() },
+            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na unidade ${unidade.nome}", s.nome, os.assinadaEm)),
         )
-        gravarOrdens(s, ordens(s) + nova)
+        gravarOrdens(s, todas + nova)
         prefs.edit().putInt(K_ULTIMO + s.empresa, numero).apply()
-        avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave}. Registrada por ${s.nome}.")
+        avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} (${unidade.nome}). Registrada por ${s.nome}.")
+        // Alertas de reincidência vão para o ADM mesmo quando ele registrou
+        alertas.filter { it.avisarAdm }.forEach {
+            novoAviso(s.empresa, numero, "⚠ ${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}")
+        }
         return numero
     }
 
@@ -318,6 +402,7 @@ class Servidor(context: Context) {
         val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
         val nova = if (s.adm) {
             atual.comEntradaDe(editada).copy(
+                versoes = atual.versoes + atual.retrato(),
                 editadaPorNome = s.nome, editadaEm = agora, confirmadaPorNome = "",
                 proposta = null, propostaPorNome = "", propostaEm = 0,
             )
@@ -340,6 +425,7 @@ class Servidor(context: Context) {
         val atual = lista.firstOrNull { it.numero == numero } ?: return
         val p = atual.proposta ?: return
         val aplicada = atual.comEntradaDe(p).copy(
+            versoes = atual.versoes + atual.retrato(),
             editadaPorNome = atual.propostaPorNome, editadaEm = atual.propostaEm,
             confirmadaPorNome = s.nome, proposta = null, propostaPorNome = "", propostaEm = 0,
         )
@@ -360,6 +446,7 @@ class Servidor(context: Context) {
     fun mudarStatus(s: Sessao, numero: Int, status: StatusOs, obs: String) {
         atualizar(s, numero) {
             if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
+            if (obs.isBlank()) throw ErroServidor("Informe a observação do andamento.")
             it.copy(status = status, historico = it.historico + EventoStatus(status, obs.trim(), s.nome, agora()))
         }
         val os = ordens(s).first { it.numero == numero }
@@ -390,9 +477,10 @@ class Servidor(context: Context) {
     fun entregar(s: Sessao, numero: Int, retiradoPor: String, assinatura: String) {
         atualizar(s, numero) {
             if (it.status != StatusOs.Pronto) throw ErroServidor("Finalize o serviço antes de entregar.")
+            if (retiradoPor.isBlank()) throw ErroServidor("Informe quem está retirando.")
             it.copy(
                 status = StatusOs.Entregue,
-                entrega = Entrega(retiradoPor.trim(), assinatura, agora(), s.nome),
+                entrega = Entrega(retiradoPor.trim(), assinatura, agora(), s.nome, it.unidadeNome),
                 historico = it.historico + EventoStatus(StatusOs.Entregue, "Retirado por ${retiradoPor.trim()}", s.nome, agora()),
             )
         }
@@ -406,8 +494,29 @@ class Servidor(context: Context) {
     /** O que os técnicos fazem vira aviso para o ADM (o que o próprio ADM faz, não). */
     private fun avisar(s: Sessao, numero: Int, titulo: String, texto: String) {
         if (s.adm) return
+        novoAviso(s.empresa, numero, titulo, texto)
+    }
+
+    private fun novoAviso(empresa: String, numero: Int, titulo: String, texto: String) {
         val novo = Aviso(UUID.randomUUID().toString(), numero, titulo, texto, agora(), notificado = false, lido = false)
-        gravarAvisos(s.empresa, (avisos(s.empresa) + novo).takeLast(200))
+        gravarAvisos(empresa, (avisos(empresa) + novo).takeLast(300))
+    }
+
+    /** OS abertas há mais de 7 dias úteis viram aviso para o ADM (uma vez por OS). */
+    fun verificarAtrasos(s: Sessao) {
+        if (!s.adm) return
+        val chave = K_ATRASOS + s.empresa
+        val ja = prefs.getStringSet(chave, emptySet())!!.toMutableSet()
+        ordens(s).filter { it.finalizacao == null && it.status.aberta && Inteligencia.atrasada(it) && "${it.numero}" !in ja }
+            .forEach {
+                novoAviso(
+                    s.empresa, it.numero, "Atraso · OS nº %04d".format(it.numero),
+                    "${it.cliente} — ${it.aeronave} (${it.unidadeNome}) há ${Inteligencia.diasNaOficina(it)} dias úteis na oficina. " +
+                        "Status: ${it.status.rotulo}. Causa provável: ${Inteligencia.causaAtraso(it)}.",
+                )
+                ja += "${it.numero}"
+            }
+        prefs.edit().putStringSet(chave, ja).apply()
     }
 
     fun avisos(empresa: String): List<Aviso> {
@@ -453,13 +562,7 @@ class Servidor(context: Context) {
         gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
     }
 
-    fun excluirOrdem(s: Sessao, numero: Int) {
-        exigeAdm(s)
-        ordens(s).firstOrNull { it.numero == numero }?.let {
-            Fotos.apagar(contexto, it.fotos + listOfNotNull(it.entrega?.assinatura))
-        }
-        gravarOrdens(s, ordens(s).filter { it.numero != numero })
-    }
+    // Não existe excluir OS nem técnico: por auditoria, só o suporte SYNCRO Drone apaga.
 
     private fun gravarOrdens(s: Sessao, lista: List<OrdemServico>) {
         val arr = JSONArray()
@@ -484,6 +587,12 @@ class Servidor(context: Context) {
             .put("assinadaEm", os.assinadaEm)
             .put("fotos", JSONArray(os.fotos))
             .put("serie", os.serie)
+            .put("unidadeId", os.unidadeId)
+            .put("unidadeNome", os.unidadeNome)
+            .put("categoria", os.categoria)
+            .put("retorno", os.retorno)
+            .put("alertas", JSONArray(os.alertas))
+            .put("versoes", JSONArray().apply { os.versoes.forEach { put(jsonDe(it)) } })
             .put("telefone", os.telefone)
             .put("status", os.status.name)
             .put("historico", JSONArray().apply {
@@ -502,7 +611,7 @@ class Servidor(context: Context) {
             } ?: JSONObject.NULL)
             .put("entrega", os.entrega?.let { e ->
                 JSONObject().put("retiradoPor", e.retiradoPor).put("assinatura", e.assinatura)
-                    .put("em", e.em).put("por", e.registradaPorNome)
+                    .put("em", e.em).put("por", e.registradaPorNome).put("unidade", e.unidadeNome)
             } ?: JSONObject.NULL)
             .put("editadaPorNome", os.editadaPorNome)
             .put("editadaEm", os.editadaEm)
@@ -536,6 +645,12 @@ class Servidor(context: Context) {
             assinadaEm = o.getLong("assinadaEm"),
             fotos = o.optJSONArray("fotos")?.let { f -> (0 until f.length()).map { f.getString(it) } } ?: emptyList(),
             serie = o.optString("serie"),
+            unidadeId = o.optString("unidadeId"),
+            unidadeNome = o.optString("unidadeNome"),
+            categoria = o.optString("categoria"),
+            retorno = o.optBoolean("retorno"),
+            alertas = o.optJSONArray("alertas")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            versoes = o.optJSONArray("versoes")?.let { v -> (0 until v.length()).map { osDe(v.getJSONObject(it)) } } ?: emptyList(),
             telefone = o.optString("telefone"),
             status = runCatching { StatusOs.valueOf(o.optString("status")) }.getOrDefault(StatusOs.Recebido),
             historico = o.optJSONArray("historico")?.let { h ->
@@ -560,7 +675,7 @@ class Servidor(context: Context) {
                 )
             },
             entrega = o.optJSONObject("entrega")?.let { e ->
-                Entrega(e.getString("retiradoPor"), e.getString("assinatura"), e.getLong("em"), e.optString("por"))
+                Entrega(e.getString("retiradoPor"), e.getString("assinatura"), e.getLong("em"), e.optString("por"), e.optString("unidade"))
             },
             editadaPorNome = o.optString("editadaPorNome"),
             editadaEm = o.optLong("editadaEm"),
@@ -581,84 +696,179 @@ class Servidor(context: Context) {
     /** Contas de demonstração do modo de teste (no lugar do painel do suporte). */
     private fun semear() {
         val empresas = JSONObject()
-        fun empresa(nome: String, vararg pessoas: Triple<String, String, Papel>, senhas: List<String>) {
+        fun empresa(nome: String, unidades: List<String>, vararg pessoas: Triple<String, String, Papel>, senhas: List<String>, unidadeDe: List<Int>) {
             val cod = normalizar(nome)
             empresas.put(cod, JSONObject().put("nome", nome).put("ativa", true))
+            val us = unidades.mapIndexed { i, n -> Unidade("u${i + 1}", n) }
+            gravarUnidades(cod, us)
             salvarUsuarios(
                 cod,
                 pessoas.mapIndexed { i, (login, nomeCompleto, papel) ->
                     val (sal, hash) = gerarHash(senhas[i])
-                    Usuario(UUID.randomUUID().toString(), cod, login, nomeCompleto, papel, true, sal, hash)
+                    Usuario(
+                        UUID.randomUUID().toString(), cod, login, nomeCompleto, papel, true, sal, hash,
+                        if (unidadeDe[i] >= 0) us[unidadeDe[i]].id else "",
+                    )
                 },
             )
         }
         empresa(
-            "Oficina Demo",
+            "Oficina Demo", listOf("Ribeirão Preto", "Uberaba"),
             Triple("admin", "Administrador Demo", Papel.ADM),
             Triple("carlos", "Carlos Souza", Papel.TECNICO),
-            senhas = listOf("admin123", "carlos123"),
+            Triple("marcos", "Marcos Lima", Papel.TECNICO),
+            senhas = listOf("admin123", "carlos123", "marcos123"),
+            unidadeDe = listOf(-1, 0, 1),
         )
         empresa(
-            "Outra Oficina",
+            "Outra Oficina", listOf("Matriz"),
             Triple("admin", "Administrador Outra", Papel.ADM),
             senhas = listOf("outra123"),
+            unidadeDe = listOf(-1),
         )
         prefs.edit().putString(K_EMPRESAS, empresas.toString()).putBoolean("semeado", true).apply()
         semearOrdens(empresas.getJSONObject("oficinademo").getString("nome"))
         logoExemplo("oficinademo")
     }
 
-    /** Algumas OS de exemplo em meses diferentes, para ver a lista por mês. */
+    /**
+     * 30 OS de exemplo ao longo de um ano, nas duas unidades, para ver as pastas,
+     * os gráficos e os alertas funcionando. Sempre as mesmas (sorteio com semente fixa).
+     */
     private fun semearOrdens(nomeEmpresa: String) {
-        val carlos = usuarios("oficinademo").first { it.login == "carlos" }
-        val s = Sessao("oficinademo", nomeEmpresa, carlos.id, carlos.login, carlos.nome, Papel.TECNICO)
-        fun dia(mesesAtras: Int, dia: Int): Long {
-            val hoje = java.util.Calendar.getInstance()
-            return java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(hoje.get(java.util.Calendar.YEAR), hoje.get(java.util.Calendar.MONTH), 1)
-                add(java.util.Calendar.MONTH, -mesesAtras)
-                set(java.util.Calendar.DAY_OF_MONTH, dia)
-            }.timeInMillis
+        val emp = "oficinademo"
+        val pessoas = usuarios(emp)
+        val carlos = pessoas.first { it.login == "carlos" }
+        val marcos = pessoas.first { it.login == "marcos" }
+        val uns = unidades(emp)
+        val rp = uns.first { it.id == "u1" }
+        val ub = uns.first { it.id == "u2" }
+        val s = Sessao(emp, nomeEmpresa, carlos.id, carlos.login, carlos.nome, Papel.TECNICO, rp.id)
+        val h = 3_600_000L
+        val d = 24 * h
+        val agora = System.currentTimeMillis()
+        fun meiaNoite(t: Long) = t - Math.floorMod(t, d)
+        val rnd = java.util.Random(7)
+
+        data class Aero(val cliente: String, val fone: String, val modelo: String, val serie: String)
+        val frota = listOf(
+            Aero("Sítio Santa Luzia", "(16) 99812-3344", "DJI Agras T30", "0TX88A21"),
+            Aero("Agropecuária Rio Verde", "(34) 99701-2020", "XAG P100", "7781XP"),
+            Aero("Fazenda Boa Vista", "(16) 99123-4567", "DJI Agras T40", "1581F45"),
+            Aero("Cooperativa Vale", "(17) 98888-1212", "DJI Mavic 3M", "M3M-5521"),
+            Aero("Fazenda São Jorge", "(34) 99230-1188", "XAG P100", "7790XP"),
+            Aero("Grupo Cana Forte", "(16) 98120-4433", "XAG P100", "7802XP"),
+            Aero("Fazenda Santa Rita", "(34) 99877-6655", "DJI Agras T40", "1592A07"),
+            Aero("Sítio Bela Vista", "(16) 99654-2210", "DJI Agras T50", "T50-0311"),
+            Aero("Agro Horizonte", "(17) 99701-5544", "DJI Agras T30", "0TX91B02"),
+            Aero("Fazenda Água Limpa", "(34) 99112-0099", "DJI Agras T50", "T50-0420"),
+        )
+        val pecaDe = mapOf(
+            "Motor" to ("Motor" to 1), "ESC" to ("ESC" to 1), "Hélice" to ("Hélice 54 pol" to 2),
+            "Bateria" to ("Bateria inteligente" to 1), "Bomba / pulverização" to ("Bomba de pulverização" to 1),
+            "Bicos / filtros" to ("Bico de pulverização" to 4), "GPS / RTK" to ("Antena GPS" to 1),
+            "Radar / sensores" to ("Radar frontal" to 1), "Estrutura / queda" to ("Braço dianteiro" to 1),
+            "Gimbal / câmera" to ("Gimbal" to 1),
+        )
+        val problemaDe = mapOf(
+            "Motor" to "Motor com ruído e perda de potência", "ESC" to "Motor não arma, erro de ESC",
+            "Hélice" to "Vibração em voo", "Bateria" to "Bateria não carrega / estufada",
+            "Bomba / pulverização" to "Vazão baixa na pulverização", "Bicos / filtros" to "Faixa de aplicação falhando",
+            "GPS / RTK" to "Perde sinal RTK em voo", "Radar / sensores" to "Radar acusando obstáculo falso",
+            "Estrutura / queda" to "Queda durante a aplicação", "Gimbal / câmera" to "Gimbal travado",
+        )
+        val sorteio = listOf("Motor", "Motor", "Motor", "Hélice", "Hélice", "Bomba / pulverização", "Bomba / pulverização",
+            "Bicos / filtros", "Bateria", "ESC", "ESC", "Estrutura / queda", "GPS / RTK", "Radar / sensores", "Gimbal / câmera")
+
+        data class Plano(
+            val dias: Int, val a: Aero, val cat: String?, val uni: Unidade, val tec: Usuario,
+            val esperaPeca: Int, val final: StatusOs?, val pecaFixa: String? = null,
+        )
+        val planos = mutableListOf<Plano>()
+        // 26 OS sorteadas, do mais antigo (330 dias) até ~25 dias atrás
+        for (i in 0 until 26) {
+            val a = frota[rnd.nextInt(frota.size)]
+            val prev = rnd.nextInt(10) < 3
+            val uni = if (rnd.nextBoolean()) rp else ub
+            planos += Plano(
+                330 - i * 12 - rnd.nextInt(5), a, if (prev) null else sorteio[rnd.nextInt(sorteio.size)],
+                uni, if (uni == rp) carlos else marcos,
+                if (!prev && rnd.nextInt(10) < 4) 2 + rnd.nextInt(9) else 0, StatusOs.Entregue,
+            )
         }
-        fun os(n: Int, data: Long, aeronave: String, cliente: String, tipo: TipoManutencao, problema: String, vararg pecas: Peca) =
-            OrdemServico(n, data, aeronave, cliente, tipo, problema, pecas.toList(), carlos.id, carlos.nome, carlos.nome, data + 15 * 3_600_000L)
-        val fotosExemplo = (1..3).mapNotNull { fotoExemplo(it) }
-        fun hist(o: OrdemServico, vararg passos: Pair<StatusOs, String>) = o.copy(
-            status = passos.last().first,
-            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na oficina", carlos.nome, o.assinadaEm)) +
-                passos.mapIndexed { i, (st, obs) -> EventoStatus(st, obs, carlos.nome, o.assinadaEm + (i + 1) * 86_400_000L) },
-        )
-        fun fin(o: OrdemServico, servico: String, minutos: Int, checklist: Boolean) = Finalizacao(
-            servico, minutos, true, "Voo de 5 min sem vibração", 
-            if (checklist) CHECKLIST_PREVENTIVA.map { ItemChecklist(it, true) } else emptyList(),
-            emptyList(), "", carlos.id, carlos.nome, o.assinadaEm + 2 * 86_400_000L,
-        )
-        val os1 = os(1, dia(2, 8), "DJI Agras T30", "Sítio Santa Luzia", TipoManutencao.Preventiva, "",
-            Peca("Filtro da bomba", 2)).copy(serie = "0TX88A21", telefone = "(16) 99812-3344", fotos = fotosExemplo.take(2))
-        val os2 = os(2, dia(1, 14), "XAG P100", "Agropecuária Rio Verde", TipoManutencao.Corretiva,
-            "Não liga após queda", Peca("Placa ESC", 1), Peca("Braço dianteiro", 1))
-            .copy(serie = "7781XP", telefone = "(34) 99701-2020", fotos = fotosExemplo.drop(2))
-        val os3 = os(3, dia(1, 27), "DJI Agras T40", "Fazenda Boa Vista", TipoManutencao.Preventiva, "",
-            Peca("Hélice 54 pol", 4)).copy(serie = "1581F45", telefone = "(16) 99123-4567")
-        val os4 = os(4, dia(0, 3), "DJI Mavic 3M", "Cooperativa Vale", TipoManutencao.Corretiva,
-            "Gimbal travado", Peca("Gimbal", 1)).copy(serie = "M3M-5521", telefone = "(17) 98888-1212")
-        gravarOrdens(
-            s,
-            listOf(
-                hist(os1, StatusOs.EmManutencao to "", StatusOs.Pronto to "Serviço finalizado", StatusOs.Entregue to "Retirado por João (Sítio Santa Luzia)")
-                    .copy(
-                        finalizacao = fin(os1, "Revisão completa de 200 h, troca dos filtros e limpeza dos bicos.", 150, true),
-                        entrega = assinaturaExemplo()?.let { Entrega("João Pereira", it, os1.assinadaEm + 3 * 86_400_000L, carlos.nome) },
-                    ),
-                hist(os2, StatusOs.EmDiagnostico to "Placa ESC queimada e braço trincado",
-                    StatusOs.AguardandoPeca to "Placa ESC encomendada, previsão de 5 dias"),
-                hist(os3, StatusOs.EmManutencao to "", StatusOs.Pronto to "Serviço finalizado")
-                    .copy(finalizacao = fin(os3, "Preventiva completa, troca das 4 hélices.", 90, true)),
-                hist(os4, StatusOs.EmManutencao to "Gimbal novo instalado, falta calibrar"),
-            ),
-        )
-        prefs.edit().putInt(K_ULTIMO + "oficinademo", 4).apply()
+        // As 4 de sempre (usadas nos testes e no PDF de exemplo)
+        planos += Plano(60, frota[0], null, rp, carlos, 0, StatusOs.Entregue)                          // Santa Luzia: preventiva entregue
+        planos += Plano(14, frota[2], "Motor", rp, carlos, 0, StatusOs.Entregue, pecaFixa = "Motor M2")  // Boa Vista: saiu há ~10 dias
+        planos += Plano(16, frota[1], "ESC", ub, marcos, 12, StatusOs.AguardandoPeca)                    // Rio Verde: atrasada por peça
+        planos += Plano(6, frota[3], "Gimbal / câmera", rp, carlos, 0, StatusOs.EmManutencao)            // Cooperativa Vale
+        // Padrão da frota: ESC em outros dois XAG P100 no último mês
+        planos += Plano(40, frota[4], "ESC", ub, marcos, 3, StatusOs.Entregue)
+        planos += Plano(28, frota[5], "ESC", ub, marcos, 0, StatusOs.Entregue)
+
+        val fotos = (1..3).mapNotNull { fotoExemplo(it) }
+        val assinatura = assinaturaExemplo()
+        val feitas = mutableListOf<OrdemServico>()
+        planos.sortedByDescending { it.dias }.forEachIndexed { i, p ->
+            val numero = i + 1
+            val entrada = meiaNoite(agora - p.dias * d)
+            val inicio = entrada + 9 * h
+            val prev = p.cat == null
+            val cat = p.cat ?: Inteligencia.CATEGORIA_PREVENTIVA
+            val peca = p.pecaFixa?.let { Peca(it, 1) }
+                ?: if (prev) Peca("Filtro da bomba", 2) else pecaDe[cat]!!.let { (n, q) -> Peca(n, q) }
+            val alertas = Inteligencia.analisar(p.a.serie, p.a.modelo, cat, listOf(peca), feitas, agora = inicio)
+            // Andamento: diagnóstico no dia seguinte, espera de peça, manutenção, pronto, entrega
+            val ev = mutableListOf(EventoStatus(StatusOs.Recebido, "Drone recebido na unidade ${p.uni.nome}", p.tec.nome, inicio))
+            var t = inicio + d
+            ev += EventoStatus(StatusOs.EmDiagnostico, if (prev) "Revisão programada" else "Diagnóstico: ${problemaDe[cat]}", p.tec.nome, t)
+            if (p.esperaPeca > 0) {
+                t += d
+                ev += EventoStatus(StatusOs.AguardandoPeca, "${peca.nome} encomendada", p.tec.nome, t)
+                t += p.esperaPeca * d
+            }
+            val terminou = p.final == StatusOs.Entregue || p.final == StatusOs.Pronto
+            if (p.final != StatusOs.AguardandoPeca) {
+                t += d / 2
+                ev += EventoStatus(StatusOs.EmManutencao, "Em manutenção", p.tec.nome, t)
+            }
+            var fin: Finalizacao? = null
+            var ent: Entrega? = null
+            if (terminou) {
+                t += d
+                val min = 60 + rnd.nextInt(9) * 30
+                fin = Finalizacao(
+                    if (prev) "Revisão preventiva completa e limpeza do sistema de pulverização."
+                    else "Troca de ${peca.nome.lowercase()} e testes.",
+                    min, true, "Voo de teste de 5 min sem anomalias",
+                    if (prev) CHECKLIST_PREVENTIVA.map { ItemChecklist(it, true) } else emptyList(),
+                    emptyList(), "Sem observações.", p.tec.id, p.tec.nome, t,
+                )
+                ev += EventoStatus(StatusOs.Pronto, "Serviço finalizado", p.tec.nome, t)
+                if (p.final == StatusOs.Entregue && assinatura != null) {
+                    t += d / 2
+                    ent = Entrega(p.a.cliente.substringBefore(" ") + " (responsável)", assinatura, t, p.tec.nome, p.uni.nome)
+                    ev += EventoStatus(StatusOs.Entregue, "Retirado pelo cliente", p.tec.nome, t)
+                }
+            }
+            val os = OrdemServico(
+                numero = numero, data = entrada, aeronave = p.a.modelo, cliente = p.a.cliente,
+                tipo = if (prev) TipoManutencao.Preventiva else TipoManutencao.Corretiva,
+                problema = if (prev) "" else problemaDe[cat]!!,
+                pecas = listOf(peca), tecnicoId = p.tec.id, tecnicoNome = p.tec.nome, registradaPorNome = p.tec.nome,
+                assinadaEm = inicio, serie = p.a.serie, telefone = p.a.fone,
+                fotos = when (p.a.cliente) {
+                    "Sítio Santa Luzia" -> if (p.dias == 60) fotos.take(2) else emptyList()
+                    "Agropecuária Rio Verde" -> if (p.dias == 16) fotos.drop(2) else emptyList()
+                    else -> emptyList()
+                },
+                status = ev.last().status, historico = ev, finalizacao = fin, entrega = ent,
+                unidadeId = p.uni.id, unidadeNome = p.uni.nome, categoria = cat,
+                retorno = alertas.any { it.titulo == "Retorno" }, alertas = alertas.map { it.resumo() },
+            )
+            feitas += os
+        }
+        gravarOrdens(s, feitas)
+        prefs.edit().putInt(K_ULTIMO + emp, feitas.size).apply()
     }
 
     /** Logo de exemplo da Oficina Demo (no lugar da que o suporte cadastraria). */
@@ -746,6 +956,8 @@ class Servidor(context: Context) {
         const val K_ORDENS = "ordens:"
         const val K_ULTIMO = "ultimo_numero:"
         const val K_AVISOS = "avisos:"
+        const val K_UNIDADES = "unidades:"
+        const val K_ATRASOS = "atrasos_avisados:"
         const val S_EMPRESA = "sessao_empresa"
         const val S_USUARIO = "sessao_usuario"
     }
