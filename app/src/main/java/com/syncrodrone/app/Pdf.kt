@@ -100,6 +100,17 @@ object Pdf {
             y += 10f
         }
 
+        // Quem registrou a entrada
+        var assin = "Entrada assinada eletronicamente por ${os.tecnicoNome} em ${dataHora.format(os.assinadaEm)}, " +
+            "com a senha pessoal do mecânico."
+        if (os.registradaPorNome.isNotBlank() && os.registradaPorNome != os.tecnicoNome)
+            assin += " Registrada no celular de ${os.registradaPorNome}."
+        if (os.editadaPorNome.isNotBlank()) {
+            assin += " Última edição: ${os.editadaPorNome} em ${dataHora.format(os.editadaEm)}"
+            assin += if (os.confirmadaPorNome.isNotBlank()) ", confirmada por ${os.confirmadaPorNome}." else "."
+        }
+        bloco("Responsável técnico", assin)
+
         // Finalização
         os.finalizacao?.let { f ->
             bloco("Serviço executado", f.servicoExecutado)
@@ -118,16 +129,6 @@ object Pdf {
             )
         }
 
-        // Assinatura
-        var assin = "Entrada assinada eletronicamente por ${os.tecnicoNome} em ${dataHora.format(os.assinadaEm)}, " +
-            "com a senha pessoal do mecânico."
-        if (os.registradaPorNome.isNotBlank() && os.registradaPorNome != os.tecnicoNome)
-            assin += " Registrada no celular de ${os.registradaPorNome}."
-        if (os.editadaPorNome.isNotBlank()) {
-            assin += " Última edição: ${os.editadaPorNome} em ${dataHora.format(os.editadaEm)}"
-            assin += if (os.confirmadaPorNome.isNotBlank()) ", confirmada por ${os.confirmadaPorNome}." else "."
-        }
-        bloco("Responsável técnico", assin)
 
         // Entrega com a assinatura do cliente
         os.entrega?.let { e ->

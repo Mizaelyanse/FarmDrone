@@ -73,7 +73,8 @@ fun App() {
                 trocarLogo = { servidor.definirLogo(s, it) },
                 sair = {
                     servidor.sair()
-                    estados.removeState(Tela.OrdemServico.name)
+                    // Nada do que foi digitado (buscas, formulários) passa para o próximo login
+                    Tela.entries.forEach { estados.removeState(it.name) }
                     sessao = null
                 },
             )
