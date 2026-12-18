@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -180,14 +181,30 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 ),
             ) {
-                Text(
-                    "Modo de teste (dados só neste celular). Contas de exemplo:\n" +
-                        "• Oficina Demo – admin / admin123 (administrador)\n" +
-                        "• Oficina Demo – carlos / carlos123 (técnico)\n" +
-                        "• Outra Oficina – admin / outra123",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp),
-                )
+                Column(Modifier.padding(12.dp)) {
+                    Text(
+                        "Modo de teste (dados só neste celular). Toque numa conta para preencher:",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    listOf(
+                        Triple("Oficina Demo", "admin", "admin123") to "Administrador",
+                        Triple("Oficina Demo", "carlos", "carlos123") to "Técnico",
+                        Triple("Outra Oficina", "admin", "outra123") to "Administrador",
+                    ).forEach { (conta, perfil) ->
+                        OutlinedButton(
+                            onClick = {
+                                empresa = conta.first; usuario = conta.second; senha = conta.third
+                                erro = null
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        ) {
+                            Text(
+                                "${conta.first} · ${conta.second} · $perfil",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
