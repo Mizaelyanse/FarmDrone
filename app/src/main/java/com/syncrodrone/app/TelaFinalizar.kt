@@ -4,7 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -265,11 +266,21 @@ fun TelaEntregar(
                         .fillMaxSize()
                         .pointerInput(Unit) {
                             tamanho = size
-                            detectDragGestures(
-                                onDragStart = { atual = listOf(it) },
-                                onDrag = { ch, _ -> atual = atual + ch.position },
-                                onDragEnd = { if (atual.size > 1) tracos.add(atual); atual = emptyList() },
-                            )
+                            // Traço começa no primeiro toque (sem perder o início)
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                down.consume()
+                                atual = listOf(down.position)
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!ch.pressed) break
+                                    atual = atual + ch.position
+                                    ch.consume()
+                                }
+                                if (atual.size > 1) tracos.add(atual)
+                                atual = emptyList()
+                            }
                         },
                 ) {
                     (tracos + listOf(atual)).forEach { t ->

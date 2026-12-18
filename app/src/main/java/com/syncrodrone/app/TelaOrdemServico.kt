@@ -546,7 +546,7 @@ fun DetalheOs(os: OrdemServico) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
         )
-        FotoMiniatura(e.assinatura, 220.dp, ladoPx = 600, escala = ContentScale.Fit)
+        ImagemAssinatura(e.assinatura)
     }
 
     if (os.historico.isNotEmpty()) {

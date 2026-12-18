@@ -31,7 +31,7 @@ print() {
 
 tap() {
   local xy=""
-  for k in 1 2 3 4 5 6; do
+  for k in $(seq 1 12); do
     dump
     xy=$(python3 "$DIR/ui.py" /tmp/ui.xml "$1") && break
     if [ $k -le 2 ]; then
@@ -215,6 +215,8 @@ sleep 1
 print busca_cliente
 tap "texto=Sítio Santa Luzia — DJI Agras T30"; sleep 2
 print os_completa
+for k in 1 2 3 4 5 6; do adb shell input swipe 540 1800 540 400 200; done
+sleep 1
 tap "texto=Baixar PDF"; sleep 4
 print salvar_pdf
 tap "texto=SAVE" || tap "texto=Save" || tap "texto=SALVAR" || tap "texto=Salvar"

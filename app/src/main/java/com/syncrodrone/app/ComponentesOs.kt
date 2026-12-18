@@ -7,7 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,6 +172,27 @@ fun LogoEmpresa(empresa: String, tamanho: Dp, modifier: Modifier = Modifier, ver
             androidx.compose.ui.res.painterResource(R.drawable.logo),
             contentDescription = "Logo SYNCRO Drone",
             modifier = modifier.size(tamanho),
+        )
+    }
+}
+
+/** Assinatura do cliente no formato original (larga e baixa), fundo branco. */
+@Composable
+fun ImagemAssinatura(nome: String) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, nome) {
+        value = withContext(Dispatchers.IO) { Fotos.miniatura(ctx, nome, 600) }
+    }
+    bmp?.let {
+        Image(
+            it.asImageBitmap(),
+            contentDescription = "Assinatura do cliente",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth(0.8f)
+                .aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1))
+                .background(Color.White, RoundedCornerShape(8.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
         )
     }
 }
