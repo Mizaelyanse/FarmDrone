@@ -302,7 +302,9 @@ private fun DetalheRegistro(
                     if (os.confirmadaPorNome.isNotBlank()) "\nConfirmada por ${os.confirmadaPorNome}" else "",
             )
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        BotoesPdf(os, sessao.empresaNome)
+        Spacer(Modifier.height(12.dp))
         Button(onClick = editar, modifier = Modifier.fillMaxWidth().height(50.dp)) {
             Text(if (os.pendente) "Editar de novo" else "Editar OS")
         }

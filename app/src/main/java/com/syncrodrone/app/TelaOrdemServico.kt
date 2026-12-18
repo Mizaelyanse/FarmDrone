@@ -1,5 +1,14 @@
 package com.syncrodrone.app
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +108,30 @@ fun TelaOrdemServico(
     val pecas = rememberSaveable(saver = PecasSaver) {
         (base?.pecas?.takeIf { it.isNotEmpty() } ?: listOf(Peca("", 1))).toMutableStateList()
     }
+    val fotos = rememberSaveable(
+        saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() }),
+    ) { mutableStateListOf() }
+    val ctx = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    var processandoFotos by remember { mutableStateOf(false) }
+    var uriCamera by rememberSaveable { mutableStateOf<String?>(null) }
+    fun adicionarFotos(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        escopo.launch {
+            processandoFotos = true
+            val nomes = withContext(Dispatchers.IO) {
+                uris.take(Fotos.MAXIMO_POR_OS - fotos.size).mapNotNull { Fotos.guardar(ctx, it) }
+            }
+            fotos.addAll(nomes)
+            processandoFotos = false
+        }
+    }
+    val galeria = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(Fotos.MAXIMO_POR_OS),
+    ) { adicionarFotos(it) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) uriCamera?.let { adicionarFotos(listOf(Uri.parse(it))) }
+    }
     // Mecânico: começa com quem está logado; pode digitar outro nome cadastrado
     var mecanico by rememberSaveable { mutableStateOf(sessao.nome) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
@@ -111,12 +144,12 @@ fun TelaOrdemServico(
 
     fun limpar() {
         data = hojeUtc(); aeronave = ""; cliente = ""; tipo = null; problema = ""
-        pecas.clear(); pecas.add(Peca("", 1)); mecanico = sessao.nome; erro = null; salva = null
+        pecas.clear(); pecas.add(Peca("", 1)); fotos.clear(); mecanico = sessao.nome; erro = null; salva = null
     }
 
     val numero = salva
     if (numero != null) {
-        OsSalva(servidor.ordens(sessao).first { it.numero == numero }, voltar, novaOs = { limpar() })
+        OsSalva(servidor.ordens(sessao).first { it.numero == numero }, sessao.empresaNome, voltar, novaOs = { limpar() })
         return
     }
 
@@ -198,6 +231,31 @@ fun TelaOrdemServico(
                 Text("Adicionar peça")
             }
 
+            if (editando == null) {
+                Titulo("Fotos (${fotos.size}/${Fotos.MAXIMO_POR_OS})")
+                if (fotos.isNotEmpty()) LinhaFotos(fotos) { nome -> fotos.remove(nome); Fotos.apagar(ctx, listOf(nome)) }
+                if (processandoFotos) Text("Preparando fotos…", style = MaterialTheme.typography.bodySmall)
+                if (fotos.size < Fotos.MAXIMO_POR_OS) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = {
+                            val u = Fotos.uriParaCamera(ctx)
+                            uriCamera = u.toString()
+                            camera.launch(u)
+                        }) { Text("Tirar foto") }
+                        OutlinedButton(onClick = {
+                            galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { Text("Da galeria") }
+                    }
+                }
+            } else if (editando.fotos.isNotEmpty()) {
+                Titulo("Fotos")
+                Text(
+                    "As fotos são do registro e não mudam na edição.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LinhaFotos(editando.fotos)
+            }
+
             Titulo("Mecânico responsável")
             CampoMecanico(mecanico, { mecanico = it }, assinantes)
 
@@ -211,6 +269,7 @@ fun TelaOrdemServico(
                         tipo == null -> "Escolha: preventiva ou corretiva."
                         tipo == TipoManutencao.Corretiva && problema.isBlank() ->
                             "Descreva o problema ou quadro apresentado."
+                        processandoFotos -> "Aguarde as fotos terminarem de carregar."
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista de técnicos cadastrados."
                         else -> null
                     }
@@ -266,6 +325,7 @@ fun TelaOrdemServico(
                         tecnicoNome = tecnico.nome,
                         registradaPorNome = sessao.nome,
                         assinadaEm = System.currentTimeMillis(),
+                        fotos = fotos.toList(),
                     )
                 if (editando == null) salva = servidor.salvarOrdem(sessao, os)
                 else aoEditar(servidor.editarOrdem(sessao, editando.numero, os))
@@ -367,10 +427,12 @@ private fun Assinatura(
 }
 
 @Composable
-private fun OsSalva(os: OrdemServico, voltar: () -> Unit, novaOs: () -> Unit) {
+private fun OsSalva(os: OrdemServico, empresa: String, voltar: () -> Unit, novaOs: () -> Unit) {
     TelaComVoltar("Ordem de serviço salva", voltar) {
         DetalheOs(os)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        BotoesPdf(os, empresa)
+        Spacer(Modifier.height(12.dp))
         Button(onClick = novaOs, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Nova ordem de serviço") }
         OutlinedButton(onClick = voltar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text("Voltar ao início")
@@ -410,6 +472,15 @@ fun DetalheOs(os: OrdemServico) {
     )
     if (os.registradaPorNome.isNotBlank() && os.registradaPorNome != os.tecnicoNome) {
         Item("Registrada no celular de", os.registradaPorNome)
+    }
+    if (os.fotos.isNotEmpty()) {
+        Text(
+            "Fotos",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
+        LinhaFotos(os.fotos)
     }
 }
 

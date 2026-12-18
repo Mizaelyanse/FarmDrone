@@ -1,0 +1,155 @@
+package com.syncrodrone.app
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Foto carregada em segundo plano, no tamanho pedido. */
+@Composable
+fun FotoMiniatura(
+    nome: String,
+    tamanho: Dp,
+    modifier: Modifier = Modifier,
+    ladoPx: Int = 400,
+    escala: ContentScale = ContentScale.Crop,
+) {
+    val ctx = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, nome) {
+        value = withContext(Dispatchers.IO) { Fotos.miniatura(ctx, nome, ladoPx) }
+    }
+    Box(
+        modifier
+            .size(tamanho)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        bmp?.let {
+            Image(it.asImageBitmap(), contentDescription = "Foto", contentScale = escala, modifier = Modifier.size(tamanho))
+        }
+    }
+}
+
+/** Fotos da OS em linha; toque para ver grande. Com [remover], mostra o X em cada uma. */
+@Composable
+fun LinhaFotos(fotos: List<String>, remover: ((String) -> Unit)? = null) {
+    var grande by remember { mutableStateOf<String?>(null) }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        fotos.forEachIndexed { i, nome ->
+            Box {
+                FotoMiniatura(nome, 92.dp, Modifier.clickable { grande = nome })
+                if (remover != null) {
+                    IconButton(
+                        onClick = { remover(nome) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x99000000)),
+                    ) { Icon(Icons.Filled.Close, "Remover foto ${i + 1}", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                }
+            }
+        }
+    }
+    grande?.let { nome ->
+        Dialog(onDismissRequest = { grande = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black)
+                    .padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                FotoMiniatura(nome, 380.dp, ladoPx = 1600, escala = ContentScale.Fit)
+                TextButton(onClick = { grande = null }) { Text("Fechar", color = Color.White) }
+            }
+        }
+    }
+}
+
+/** Baixar o PDF (escolhe onde salvar) ou compartilhar (WhatsApp, e-mail...). */
+@Composable
+fun BotoesPdf(os: OrdemServico, empresa: String) {
+    val ctx = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    val salvarComo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) escopo.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)!!.use { Pdf.escrever(ctx, os, empresa, it) }
+                }.isSuccess
+            }
+            Toast.makeText(ctx, if (ok) "PDF salvo." else "Não foi possível salvar o PDF.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { salvarComo.launch(Pdf.nomeArquivo(os)) }, modifier = Modifier.weight(1f)) {
+            Text("Baixar PDF")
+        }
+        OutlinedButton(
+            onClick = {
+                escopo.launch {
+                    val f = withContext(Dispatchers.IO) { Pdf.gerarArquivo(ctx, os, empresa) }
+                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.arquivos", f)
+                    val envio = Intent(Intent.ACTION_SEND)
+                        .setType("application/pdf")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .putExtra(Intent.EXTRA_SUBJECT, "OS nº %04d – %s".format(os.numero, os.cliente))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    ctx.startActivity(Intent.createChooser(envio, "Compartilhar PDF"))
+                }
+            },
+            modifier = Modifier.weight(1f),
+        ) { Text("Compartilhar") }
+    }
+}

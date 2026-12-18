@@ -55,6 +55,7 @@ data class OrdemServico(
     val tecnicoNome: String,
     val registradaPorNome: String, // quem estava logado no celular
     val assinadaEm: Long,
+    val fotos: List<String> = emptyList(), // só no registro; a edição não muda as fotos
     // Última edição aplicada
     val editadaPorNome: String = "",
     val editadaEm: Long = 0,
@@ -90,6 +91,7 @@ fun normalizar(texto: String): String =
  * esta classe muda; as telas continuam iguais.
  */
 class Servidor(context: Context) {
+    private val contexto = context.applicationContext
     private val prefs = context.getSharedPreferences("servidor_teste", Context.MODE_PRIVATE)
 
     init {
@@ -240,13 +242,13 @@ class Servidor(context: Context) {
         val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
         val nova = if (s.adm) {
             editada.copy(
-                numero = numero, registradaPorNome = atual.registradaPorNome,
+                numero = numero, registradaPorNome = atual.registradaPorNome, fotos = atual.fotos,
                 editadaPorNome = s.nome, editadaEm = agora, confirmadaPorNome = "",
                 proposta = null, propostaPorNome = "", propostaEm = 0,
             )
         } else {
             atual.copy(
-                proposta = editada.copy(numero = numero, registradaPorNome = atual.registradaPorNome),
+                proposta = editada.copy(numero = numero, registradaPorNome = atual.registradaPorNome, fotos = atual.fotos),
                 propostaPorNome = s.nome,
                 propostaEm = agora,
             )
@@ -280,6 +282,7 @@ class Servidor(context: Context) {
 
     fun excluirOrdem(s: Sessao, numero: Int) {
         exigeAdm(s)
+        ordens(s).firstOrNull { it.numero == numero }?.let { Fotos.apagar(contexto, it.fotos) }
         gravarOrdens(s, ordens(s).filter { it.numero != numero })
     }
 
@@ -304,6 +307,7 @@ class Servidor(context: Context) {
             .put("tecnicoNome", os.tecnicoNome)
             .put("registradaPorNome", os.registradaPorNome)
             .put("assinadaEm", os.assinadaEm)
+            .put("fotos", JSONArray(os.fotos))
             .put("editadaPorNome", os.editadaPorNome)
             .put("editadaEm", os.editadaEm)
             .put("confirmadaPorNome", os.confirmadaPorNome)
@@ -328,6 +332,7 @@ class Servidor(context: Context) {
             tecnicoNome = o.getString("tecnicoNome"),
             registradaPorNome = o.optString("registradaPorNome"),
             assinadaEm = o.getLong("assinadaEm"),
+            fotos = o.optJSONArray("fotos")?.let { f -> (0 until f.length()).map { f.getString(it) } } ?: emptyList(),
             editadaPorNome = o.optString("editadaPorNome"),
             editadaEm = o.optLong("editadaEm"),
             confirmadaPorNome = o.optString("confirmadaPorNome"),
@@ -388,13 +393,15 @@ class Servidor(context: Context) {
         }
         fun os(n: Int, data: Long, aeronave: String, cliente: String, tipo: TipoManutencao, problema: String, vararg pecas: Peca) =
             OrdemServico(n, data, aeronave, cliente, tipo, problema, pecas.toList(), carlos.id, carlos.nome, carlos.nome, data + 15 * 3_600_000L)
+        val fotosExemplo = (1..3).mapNotNull { fotoExemplo(it) }
         gravarOrdens(
             s,
             listOf(
                 os(1, dia(2, 8), "DJI Agras T30 SN 0TX88", "Sítio Santa Luzia", TipoManutencao.Preventiva, "",
                     Peca("Filtro da bomba", 2)),
                 os(2, dia(1, 14), "XAG P100 SN 7781", "Agropecuária Rio Verde", TipoManutencao.Corretiva,
-                    "Não liga após queda", Peca("Placa ESC", 1), Peca("Braço dianteiro", 1)),
+                    "Não liga após queda", Peca("Placa ESC", 1), Peca("Braço dianteiro", 1))
+                    .copy(fotos = fotosExemplo),
                 os(3, dia(1, 27), "DJI Agras T40 SN 1581F45", "Fazenda Boa Vista", TipoManutencao.Preventiva, "",
                     Peca("Hélice 54 pol", 4)),
                 os(4, dia(0, 3), "DJI Mavic 3M", "Cooperativa Vale", TipoManutencao.Corretiva,
@@ -403,6 +410,24 @@ class Servidor(context: Context) {
         )
         prefs.edit().putInt(K_ULTIMO + "oficinademo", 4).apply()
     }
+
+    /** Imagem simples desenhada pelo app, só para as OS de exemplo terem fotos. */
+    private fun fotoExemplo(n: Int): String? = runCatching {
+        val bmp = android.graphics.Bitmap.createBitmap(800, 600, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val cores = intArrayOf(0xFF1877F2.toInt(), 0xFF2E7D32.toInt(), 0xFF6A1B9A.toInt())
+        c.drawColor(cores[(n - 1) % cores.size])
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textSize = 64f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        c.drawText("Foto de exemplo $n", 400f, 320f, p)
+        val nome = "exemplo$n.jpg"
+        Fotos.arquivo(contexto, nome).outputStream().use {
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, it)
+        }
+        nome
+    }.getOrNull()
 
     // ---------- Senhas (guardadas só como hash) ----------
 

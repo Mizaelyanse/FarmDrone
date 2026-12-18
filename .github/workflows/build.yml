@@ -60,6 +60,15 @@ jobs:
           disable-animations: true
           script: bash scripts/prints.sh apk/app-debug.apk prints
 
+      # Primeira página do PDF de exemplo vira imagem, para conferir junto dos prints
+      - name: PDF em imagem
+        if: always()
+        run: |
+          if [ -f prints/OS-0002.pdf ]; then
+            sudo apt-get install -y -qq poppler-utils > /dev/null
+            pdftoppm -png -r 100 -f 1 -l 1 prints/OS-0002.pdf prints/zz_pdf_os_0002
+          fi
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

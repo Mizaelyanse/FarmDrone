@@ -156,6 +156,22 @@ digita "Buscar cliente, aeronave ou nº" "boa vista"
 esconde_teclado
 sleep 1
 print busca_cliente
+
+# OS com fotos e o PDF dela
+apaga 12
+adb shell input text "rio%sverde"
+esconde_teclado
+tap "texto=Agropecuária Rio Verde — XAG P100 SN 7781"; sleep 2
+adb shell input swipe 540 1700 540 700 300; sleep 1
+print os_com_fotos_e_pdf
+tap "texto=Baixar PDF"; sleep 4
+print salvar_pdf
+tap "texto=SAVE" || tap "texto=Save" || tap "texto=SALVAR" || tap "texto=Salvar"
+sleep 4
+adb shell ls -l /sdcard/Download/ 2>&1
+adb pull /sdcard/Download/OS-0002.pdf "$OUT/OS-0002.pdf" || echo "PDF nao encontrado" >&2
+print pdf_salvo
+voltar
 voltar
 tap "texto=Configurações"; sleep 2
 print configuracoes_tecnico
