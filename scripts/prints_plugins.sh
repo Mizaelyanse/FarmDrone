@@ -74,10 +74,12 @@ tap "texto=Corretiva"; sleep 1
 tap "contem=Categoria do problema"; sleep 1
 tap "texto=Motor"; sleep 1
 digita "Problema / quadro apresentado" "Motor travando"
-digita "Peça 1" "mot"
+digita "Peça 1" "Motor"
 sleep 2
 print peca_busca_estoque
-tap "contem=Motor M2 ("; sleep 1
+apaga 5
+adb shell input text "Motor%sM2"
+sleep 1
 esconde_teclado
 tap "desc=Mais uma unidade da peça 1"; sleep 1
 print peca_do_estoque
