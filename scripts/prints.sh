@@ -235,6 +235,8 @@ PY
 print registros_mes
 # Técnico edita a entrada: assina de novo e fica pendente
 tap "texto=OS nº 0033"; sleep 2
+for k in 1 2 3 4 5 6 7 8 9 10; do adb shell input swipe 540 1800 540 300 200; done
+sleep 1
 tap "texto=Editar dados de entrada"; sleep 2
 digita "Problema / quadro apresentado" " ao decolar"
 esconde_teclado
