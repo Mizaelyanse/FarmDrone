@@ -55,7 +55,17 @@ data class OrdemServico(
     val tecnicoNome: String,
     val registradaPorNome: String, // quem estava logado no celular
     val assinadaEm: Long,
-)
+    // Última edição aplicada
+    val editadaPorNome: String = "",
+    val editadaEm: Long = 0,
+    val confirmadaPorNome: String = "", // ADM que aprovou a edição do técnico
+    // Edição feita por técnico, esperando o administrador confirmar
+    val proposta: OrdemServico? = null,
+    val propostaPorNome: String = "",
+    val propostaEm: Long = 0,
+) {
+    val pendente get() = proposta != null
+}
 
 /** Erro com mensagem pronta para mostrar na tela. */
 class ErroServidor(mensagem: String) : Exception(mensagem)
@@ -208,34 +218,82 @@ class Servidor(context: Context) {
 
     fun ordens(s: Sessao): List<OrdemServico> {
         val arr = JSONArray(prefs.getString(K_ORDENS + s.empresa, "[]"))
-        return (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            val p = o.getJSONArray("pecas")
-            OrdemServico(
-                numero = o.getInt("numero"),
-                data = o.getLong("data"),
-                aeronave = o.getString("aeronave"),
-                cliente = o.getString("cliente"),
-                tipo = TipoManutencao.valueOf(o.getString("tipo")),
-                problema = o.optString("problema"),
-                pecas = (0 until p.length()).map {
-                    Peca(p.getJSONObject(it).getString("nome"), p.getJSONObject(it).getInt("quantidade"))
-                },
-                tecnicoId = o.getString("tecnicoId"),
-                tecnicoNome = o.getString("tecnicoNome"),
-                registradaPorNome = o.optString("registradaPorNome"),
-                assinadaEm = o.getLong("assinadaEm"),
-            )
-        }.sortedByDescending { it.numero }
+        return (0 until arr.length()).map { osDe(arr.getJSONObject(it)) }.sortedByDescending { it.numero }
     }
 
     /** Salva a OS com o próximo número da empresa e devolve esse número. */
     fun salvarOrdem(s: Sessao, os: OrdemServico): Int {
         val numero = prefs.getInt(K_ULTIMO + s.empresa, 0) + 1
+        val nova = os.copy(numero = numero, registradaPorNome = s.nome)
+        gravarOrdens(s, ordens(s) + nova)
+        prefs.edit().putInt(K_ULTIMO + s.empresa, numero).apply()
+        return numero
+    }
+
+    /**
+     * Edição já assinada pelo mecânico. ADM: vale na hora.
+     * Técnico: fica pendente até o administrador confirmar. Devolve true se ficou pendente.
+     */
+    fun editarOrdem(s: Sessao, numero: Int, editada: OrdemServico): Boolean {
+        val agora = System.currentTimeMillis()
+        val lista = ordens(s)
+        val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+        val nova = if (s.adm) {
+            editada.copy(
+                numero = numero, registradaPorNome = atual.registradaPorNome,
+                editadaPorNome = s.nome, editadaEm = agora, confirmadaPorNome = "",
+                proposta = null, propostaPorNome = "", propostaEm = 0,
+            )
+        } else {
+            atual.copy(
+                proposta = editada.copy(numero = numero, registradaPorNome = atual.registradaPorNome),
+                propostaPorNome = s.nome,
+                propostaEm = agora,
+            )
+        }
+        gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
+        return !s.adm
+    }
+
+    /** ADM aprova a edição pendente do técnico. */
+    fun confirmarEdicao(s: Sessao, numero: Int) {
+        exigeAdm(s)
+        val lista = ordens(s)
+        val atual = lista.firstOrNull { it.numero == numero } ?: return
+        val p = atual.proposta ?: return
+        val aplicada = p.copy(
+            editadaPorNome = atual.propostaPorNome, editadaEm = atual.propostaEm,
+            confirmadaPorNome = s.nome, proposta = null, propostaPorNome = "", propostaEm = 0,
+        )
+        gravarOrdens(s, lista.map { if (it.numero == numero) aplicada else it })
+    }
+
+    /** ADM descarta a edição pendente: a OS continua como estava. */
+    fun recusarEdicao(s: Sessao, numero: Int) {
+        exigeAdm(s)
+        val lista = ordens(s)
+        gravarOrdens(
+            s,
+            lista.map { if (it.numero == numero) it.copy(proposta = null, propostaPorNome = "", propostaEm = 0) else it },
+        )
+    }
+
+    fun excluirOrdem(s: Sessao, numero: Int) {
+        exigeAdm(s)
+        gravarOrdens(s, ordens(s).filter { it.numero != numero })
+    }
+
+    private fun gravarOrdens(s: Sessao, lista: List<OrdemServico>) {
+        val arr = JSONArray()
+        lista.sortedBy { it.numero }.forEach { arr.put(jsonDe(it)) }
+        prefs.edit().putString(K_ORDENS + s.empresa, arr.toString()).apply()
+    }
+
+    private fun jsonDe(os: OrdemServico): JSONObject {
         val pecas = JSONArray()
         os.pecas.forEach { pecas.put(JSONObject().put("nome", it.nome).put("quantidade", it.quantidade)) }
-        val o = JSONObject()
-            .put("numero", numero)
+        return JSONObject()
+            .put("numero", os.numero)
             .put("data", os.data)
             .put("aeronave", os.aeronave)
             .put("cliente", os.cliente)
@@ -244,21 +302,39 @@ class Servidor(context: Context) {
             .put("pecas", pecas)
             .put("tecnicoId", os.tecnicoId)
             .put("tecnicoNome", os.tecnicoNome)
-            .put("registradaPorNome", s.nome)
+            .put("registradaPorNome", os.registradaPorNome)
             .put("assinadaEm", os.assinadaEm)
-        val arr = JSONArray(prefs.getString(K_ORDENS + s.empresa, "[]")).put(o)
-        prefs.edit().putString(K_ORDENS + s.empresa, arr.toString()).putInt(K_ULTIMO + s.empresa, numero).apply()
-        return numero
+            .put("editadaPorNome", os.editadaPorNome)
+            .put("editadaEm", os.editadaEm)
+            .put("confirmadaPorNome", os.confirmadaPorNome)
+            .put("proposta", os.proposta?.let { jsonDe(it) } ?: JSONObject.NULL)
+            .put("propostaPorNome", os.propostaPorNome)
+            .put("propostaEm", os.propostaEm)
     }
 
-    fun excluirOrdem(s: Sessao, numero: Int) {
-        exigeAdm(s)
-        val arr = JSONArray(prefs.getString(K_ORDENS + s.empresa, "[]"))
-        val novo = JSONArray()
-        for (i in 0 until arr.length()) {
-            if (arr.getJSONObject(i).getInt("numero") != numero) novo.put(arr.getJSONObject(i))
-        }
-        prefs.edit().putString(K_ORDENS + s.empresa, novo.toString()).apply()
+    private fun osDe(o: JSONObject): OrdemServico {
+        val p = o.getJSONArray("pecas")
+        return OrdemServico(
+            numero = o.getInt("numero"),
+            data = o.getLong("data"),
+            aeronave = o.getString("aeronave"),
+            cliente = o.getString("cliente"),
+            tipo = TipoManutencao.valueOf(o.getString("tipo")),
+            problema = o.optString("problema"),
+            pecas = (0 until p.length()).map {
+                Peca(p.getJSONObject(it).getString("nome"), p.getJSONObject(it).getInt("quantidade"))
+            },
+            tecnicoId = o.getString("tecnicoId"),
+            tecnicoNome = o.getString("tecnicoNome"),
+            registradaPorNome = o.optString("registradaPorNome"),
+            assinadaEm = o.getLong("assinadaEm"),
+            editadaPorNome = o.optString("editadaPorNome"),
+            editadaEm = o.optLong("editadaEm"),
+            confirmadaPorNome = o.optString("confirmadaPorNome"),
+            proposta = o.optJSONObject("proposta")?.let { osDe(it) },
+            propostaPorNome = o.optString("propostaPorNome"),
+            propostaEm = o.optLong("propostaEm"),
+        )
     }
 
     // ---------- Empresas (só o suporte SYNCRO Drone cria) ----------
@@ -294,6 +370,38 @@ class Servidor(context: Context) {
             senhas = listOf("outra123"),
         )
         prefs.edit().putString(K_EMPRESAS, empresas.toString()).putBoolean("semeado", true).apply()
+        semearOrdens(empresas.getJSONObject("oficinademo").getString("nome"))
+    }
+
+    /** Algumas OS de exemplo em meses diferentes, para ver a lista por mês. */
+    private fun semearOrdens(nomeEmpresa: String) {
+        val carlos = usuarios("oficinademo").first { it.login == "carlos" }
+        val s = Sessao("oficinademo", nomeEmpresa, carlos.id, carlos.login, carlos.nome, Papel.TECNICO)
+        fun dia(mesesAtras: Int, dia: Int): Long {
+            val hoje = java.util.Calendar.getInstance()
+            return java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(hoje.get(java.util.Calendar.YEAR), hoje.get(java.util.Calendar.MONTH), 1)
+                add(java.util.Calendar.MONTH, -mesesAtras)
+                set(java.util.Calendar.DAY_OF_MONTH, dia)
+            }.timeInMillis
+        }
+        fun os(n: Int, data: Long, aeronave: String, cliente: String, tipo: TipoManutencao, problema: String, vararg pecas: Peca) =
+            OrdemServico(n, data, aeronave, cliente, tipo, problema, pecas.toList(), carlos.id, carlos.nome, carlos.nome, data + 15 * 3_600_000L)
+        gravarOrdens(
+            s,
+            listOf(
+                os(1, dia(2, 8), "DJI Agras T30 SN 0TX88", "Sítio Santa Luzia", TipoManutencao.Preventiva, "",
+                    Peca("Filtro da bomba", 2)),
+                os(2, dia(1, 14), "XAG P100 SN 7781", "Agropecuária Rio Verde", TipoManutencao.Corretiva,
+                    "Não liga após queda", Peca("Placa ESC", 1), Peca("Braço dianteiro", 1)),
+                os(3, dia(1, 27), "DJI Agras T40 SN 1581F45", "Fazenda Boa Vista", TipoManutencao.Preventiva, "",
+                    Peca("Hélice 54 pol", 4)),
+                os(4, dia(0, 3), "DJI Mavic 3M", "Cooperativa Vale", TipoManutencao.Corretiva,
+                    "Gimbal travado", Peca("Gimbal", 1)),
+            ),
+        )
+        prefs.edit().putInt(K_ULTIMO + "oficinademo", 4).apply()
     }
 
     // ---------- Senhas (guardadas só como hash) ----------

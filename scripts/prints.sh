@@ -136,10 +136,26 @@ print os_salva
 tap "texto=Voltar ao início"; sleep 2
 
 tap "texto=Registros"; sleep 2
-print registros_tecnico
+print registros_por_mes
+
+# Técnico edita a OS: assina de novo e fica pendente
 tap "texto=Fazenda Boa Vista — DJI Agras T40 SN 1581F45"; sleep 2
 print os_detalhe_tecnico
+tap "texto=Editar OS"; sleep 2
+print os_editar
+tap "desc=Mais uma unidade da peça 1"; sleep 1
+tap "texto=Assinar e enviar para aprovação"; sleep 2
+digita "Senha de Carlos" "carlos123"
+tap "texto=Assinar"; sleep 3
+rola_topo
+print os_pendente_tecnico
 voltar
+
+# Busca por cliente
+digita "Buscar cliente, aeronave ou nº" "boa vista"
+esconde_teclado
+sleep 1
+print busca_cliente
 voltar
 tap "texto=Configurações"; sleep 2
 print configuracoes_tecnico
@@ -147,7 +163,16 @@ tap "texto=Sair da conta"; sleep 2
 
 # ---------- Administrador ----------
 entra "oficina demo" "admin" "admin123"
-print inicio_adm
+print inicio_adm_pendente
+tap "texto=1 edição de OS aguardando sua confirmação"; sleep 2
+print registros_adm_pendentes
+tap "texto=OS nº 0005 · Fazenda Boa Vista — editada por Carlos Souza"; sleep 2
+print edicao_pendente_adm
+tap "texto=Confirmar edição"; sleep 2
+rola_topo
+print edicao_confirmada
+voltar
+voltar
 tap "texto=Configurações"; sleep 2
 print configuracoes_adm
 tap "texto=Técnicos"; sleep 2
@@ -161,13 +186,6 @@ print tecnicos_adm
 tap "texto=Carlos Souza"; sleep 2
 print alterar_tecnico
 tap "texto=Cancelar"; sleep 1
-voltar
-voltar
-tap "texto=Registros"; sleep 2
-tap "texto=Fazenda Boa Vista — DJI Agras T40 SN 1581F45"; sleep 2
-rola_topo
-adb shell input swipe 540 1700 540 900 300; sleep 1
-print os_detalhe_adm
 voltar
 voltar
 sai

@@ -57,7 +57,11 @@ fun App() {
 
     estados.SaveableStateProvider(tela.name) {
         when (tela) {
-            Tela.Inicio -> TelaInicio(s, abrir = { ir(it) })
+            Tela.Inicio -> TelaInicio(
+                s,
+                pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
+                abrir = { ir(it) },
+            )
             Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
             Tela.Registros -> TelaRegistros(servidor, s, voltar)
             Tela.Configuracoes -> TelaConfiguracoes(

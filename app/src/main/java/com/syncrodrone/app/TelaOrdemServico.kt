@@ -82,13 +82,23 @@ private val PecasSaver = listSaver<SnapshotStateList<Peca>, String>(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaOrdemServico(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
-    var data by rememberSaveable { mutableStateOf(hojeUtc()) }
-    var aeronave by rememberSaveable { mutableStateOf("") }
-    var cliente by rememberSaveable { mutableStateOf("") }
-    var tipo by rememberSaveable { mutableStateOf<TipoManutencao?>(null) }
-    var problema by rememberSaveable { mutableStateOf("") }
-    val pecas = rememberSaveable(saver = PecasSaver) { mutableStateListOf(Peca("", 1)) }
+fun TelaOrdemServico(
+    servidor: Servidor,
+    sessao: Sessao,
+    voltar: () -> Unit,
+    // Para editar: a OS (ou a edição pendente dela) e o que fazer depois de salvar
+    editando: OrdemServico? = null,
+    aoEditar: (pendente: Boolean) -> Unit = {},
+) {
+    val base = editando?.proposta ?: editando
+    var data by rememberSaveable { mutableStateOf(base?.data ?: hojeUtc()) }
+    var aeronave by rememberSaveable { mutableStateOf(base?.aeronave ?: "") }
+    var cliente by rememberSaveable { mutableStateOf(base?.cliente ?: "") }
+    var tipo by rememberSaveable { mutableStateOf(base?.tipo) }
+    var problema by rememberSaveable { mutableStateOf(base?.problema ?: "") }
+    val pecas = rememberSaveable(saver = PecasSaver) {
+        (base?.pecas?.takeIf { it.isNotEmpty() } ?: listOf(Peca("", 1))).toMutableStateList()
+    }
     // Mecânico: começa com quem está logado; pode digitar outro nome cadastrado
     var mecanico by rememberSaveable { mutableStateOf(sessao.nome) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
@@ -110,8 +120,17 @@ fun TelaOrdemServico(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         return
     }
 
-    TelaComVoltar("Registrar ordem de serviço", voltar) {
+    val titulo = if (editando == null) "Registrar ordem de serviço" else "Editar OS nº %04d".format(editando.numero)
+    TelaComVoltar(titulo, voltar) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (editando != null) {
+                Text(
+                    if (sessao.adm) "Ao salvar, o mecânico assina de novo e a alteração vale na hora."
+                    else "Ao salvar, o mecânico assina de novo e a alteração fica pendente até o administrador confirmar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             // Data
             Box {
                 OutlinedTextField(
@@ -201,7 +220,15 @@ fun TelaOrdemServico(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                     .fillMaxWidth()
                     .padding(top = 8.dp)
                     .height(52.dp),
-            ) { Text("Assinar e salvar") }
+            ) {
+                Text(
+                    when {
+                        editando == null -> "Assinar e salvar"
+                        sessao.adm -> "Assinar e salvar alterações"
+                        else -> "Assinar e enviar para aprovação"
+                    },
+                )
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -227,9 +254,7 @@ fun TelaOrdemServico(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             cancelar = { assinando = false },
             assinado = {
                 assinando = false
-                salva = servidor.salvarOrdem(
-                    sessao,
-                    OrdemServico(
+                val os = OrdemServico(
                         numero = 0,
                         data = data,
                         aeronave = aeronave.trim(),
@@ -241,8 +266,9 @@ fun TelaOrdemServico(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                         tecnicoNome = tecnico.nome,
                         registradaPorNome = sessao.nome,
                         assinadaEm = System.currentTimeMillis(),
-                    ),
-                )
+                    )
+                if (editando == null) salva = servidor.salvarOrdem(sessao, os)
+                else aoEditar(servidor.editarOrdem(sessao, editando.numero, os))
             },
         )
     }
@@ -422,7 +448,7 @@ private fun CampoMecanico(texto: String, mudar: (String) -> Unit, pessoas: List<
 }
 
 @Composable
-private fun Item(rotulo: String, valor: String) {
+fun Item(rotulo: String, valor: String) {
     Column(Modifier.padding(vertical = 8.dp)) {
         Text(rotulo, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text(valor, style = MaterialTheme.typography.bodyLarge)

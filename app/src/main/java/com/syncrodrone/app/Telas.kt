@@ -34,6 +34,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -56,7 +57,7 @@ private val menus = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaInicio(sessao: Sessao, abrir: (Tela) -> Unit) {
+fun TelaInicio(sessao: Sessao, pendentes: Int, abrir: (Tela) -> Unit) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -88,6 +89,20 @@ fun TelaInicio(sessao: Sessao, abrir: (Tela) -> Unit) {
             Column {
                 Text(sessao.empresaNome, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text("${sessao.nome} · ${sessao.papel.rotulo}", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (sessao.adm && pendentes > 0) {
+                Card(
+                    onClick = { abrir(Tela.Registros) },
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9), contentColor = Color(0xFF3D2600)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (pendentes == 1) "1 edição de OS aguardando sua confirmação"
+                        else "$pendentes edições de OS aguardando sua confirmação",
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
             }
             menus.forEach { item ->
                 Card(
