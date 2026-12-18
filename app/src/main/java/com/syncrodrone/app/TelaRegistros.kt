@@ -95,6 +95,8 @@ fun TelaRegistros(
     // Pastas: ano ("2026") e mês ("2026-12") abertos
     var pastaAno by rememberSaveable { mutableStateOf<String?>(null) }
     var pastaMes by rememberSaveable { mutableStateOf<String?>(null) }
+    // Visão: "data" (pastas por ano/mês) ou "aeronave" (uma linha por nº de série)
+    var visao by rememberSaveable { mutableStateOf("data") }
     var transferindo by remember { mutableStateOf(false) }
 
     fun recarregar() { ordens = servidor.ordens(sessao) }
@@ -286,7 +288,18 @@ fun TelaRegistros(
         if (ordens.isEmpty()) Text("Nenhuma ordem de serviço registrada ainda.")
         else if (lista.isEmpty()) Text("Nada encontrado.")
 
+        if (pastaAno == null) {
+            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = visao == "data", onClick = { visao = "data" }, label = { Text("Por data") })
+                FilterChip(selected = visao == "aeronave", onClick = { visao = "aeronave" }, label = { Text("Por aeronave") })
+            }
+        }
+
         when {
+            // Uma linha por aeronave (nº de série): toque abre o histórico completo
+            visao == "aeronave" && pastaAno == null -> {
+                ListaAeronaves(lista) { historicoSerie = it }
+            }
             // Buscando/filtrando: resultado direto, sem pastas
             filtrando -> {
                 Text("${lista.size} resultado(s)", style = MaterialTheme.typography.bodySmall)
@@ -773,4 +786,32 @@ private fun DialogoTransferir(
         },
         dismissButton = { TextButton(onClick = cancelar) { Text("Cancelar") } },
     )
+}
+
+/** Todas as aeronaves que já passaram pela oficina, a mais recente primeiro. */
+@Composable
+private fun ListaAeronaves(lista: List<OrdemServico>, abrir: (String) -> Unit) {
+    val grupos = lista.filter { it.serie.isNotBlank() }
+        .groupBy { normalizar(it.serie) }
+        .values
+        .sortedByDescending { l -> l.maxOf { it.data } }
+    Text("${grupos.size} aeronave(s)", style = MaterialTheme.typography.bodySmall)
+    grupos.forEach { l ->
+        val ultima = l.maxBy { it.data }
+        val aberta = l.firstOrNull { it.status.aberta }
+        Card(onClick = { abrir(ultima.serie) }, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${ultima.aeronave} · ${ultima.serie}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (aberta != null) SeloStatus(aberta.status)
+                }
+                Text(l.map { it.cliente }.distinct().joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "${l.size} OS · última entrada ${formatarData(ultima.data)}" +
+                        (l.count { it.retorno }.takeIf { it > 0 }?.let { " · $it retorno(s)" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
 }

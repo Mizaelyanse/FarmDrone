@@ -135,6 +135,9 @@ voltar
 reinicia
 tap "texto=Registros"; sleep 2
 print registros_anos
+tap "texto=Por aeronave"; sleep 2
+print registros_por_aeronave
+tap "texto=Por data"; sleep 1
 ANO=$(date +%Y)
 tap "texto=$ANO"; sleep 2
 print registros_meses

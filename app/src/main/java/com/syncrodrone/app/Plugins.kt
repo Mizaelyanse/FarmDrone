@@ -18,6 +18,11 @@ val PLUGINS = listOf(
         pronto = true,
     ),
     Plugin(
+        "financeiro", "Financeiro",
+        "Valores de cada OS (mão de obra e peças), pagamentos e faturamento por mês, unidade e técnico.",
+        pronto = false,
+    ),
+    Plugin(
         "clientes", "Clientes e frota",
         "Cadastro de clientes e aeronaves: ao digitar o nº de série, a OS se preenche sozinha.",
         pronto = false,
