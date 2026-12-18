@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Registros, Configuracoes, Tecnicos }
+enum class Tela { Inicio, OrdemServico, Registros, Configuracoes, Equipe }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,60 +32,45 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     val context = LocalContext.current
-    val auth = remember { Autenticacao.criar(context.applicationContext) }
-    var usuario by remember { mutableStateOf(auth.usuarioAtual()) }
+    val servidor = remember { Servidor(context.applicationContext) }
+    var sessao by remember { mutableStateOf(servidor.sessaoAtual()) }
     var tela by rememberSaveable { mutableStateOf(Tela.Inicio) }
+    // Guarda o que foi digitado numa tela enquanto se vai a outra
+    val estados = rememberSaveableStateHolder()
 
-    val logado = usuario
-    if (logado == null) {
-        TelaLogin(auth) {
+    val s = sessao
+    if (s == null) {
+        TelaLogin(servidor) {
             tela = Tela.Inicio
-            usuario = auth.usuarioAtual()
+            sessao = it
         }
         return
     }
-
-    val repo = remember { Repositorio(context.applicationContext) }
-    // Guarda o que foi digitado numa tela enquanto se vai a outra (ex.: OS -> Técnicos -> OS)
-    val estados = rememberSaveableStateHolder()
-    var origemTecnicos by rememberSaveable { mutableStateOf(Tela.Configuracoes) }
 
     fun ir(destino: Tela) {
         // Voltando ao início, a OS começa limpa da próxima vez
         if (destino == Tela.Inicio) estados.removeState(Tela.OrdemServico.name)
         tela = destino
     }
-    fun abrirTecnicos(de: Tela) {
-        origemTecnicos = de
-        tela = Tela.Tecnicos
-    }
-    val voltar = { ir(if (tela == Tela.Tecnicos) origemTecnicos else Tela.Inicio) }
+    val voltar = { ir(if (tela == Tela.Equipe) Tela.Configuracoes else Tela.Inicio) }
     BackHandler(enabled = tela != Tela.Inicio) { voltar() }
 
     estados.SaveableStateProvider(tela.name) {
         when (tela) {
-            Tela.Inicio -> TelaInicio(abrir = { ir(it) })
-            Tela.OrdemServico -> TelaOrdemServico(
-                repo = repo,
-                voltar = voltar,
-                abrirTecnicos = { abrirTecnicos(Tela.OrdemServico) },
-            )
-            Tela.Registros -> TelaEmConstrucao(
-                titulo = "Registros",
-                texto = "Aqui vão aparecer as ordens de serviço salvas, com busca e filtros.",
-                voltar = voltar,
-            )
+            Tela.Inicio -> TelaInicio(s, abrir = { ir(it) })
+            Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
+            Tela.Registros -> TelaRegistros(servidor, s, voltar)
             Tela.Configuracoes -> TelaConfiguracoes(
-                email = logado,
-                modoTeste = auth.modoTeste,
+                sessao = s,
                 voltar = voltar,
-                abrirTecnicos = { abrirTecnicos(Tela.Configuracoes) },
+                abrirEquipe = { ir(Tela.Equipe) },
                 sair = {
-                    auth.sair()
-                    usuario = null
+                    servidor.sair()
+                    estados.removeState(Tela.OrdemServico.name)
+                    sessao = null
                 },
             )
-            Tela.Tecnicos -> TelaTecnicos(repo, voltar)
+            Tela.Equipe -> TelaEquipe(servidor, s, voltar)
         }
     }
 }

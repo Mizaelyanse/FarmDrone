@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -25,13 +24,16 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -47,7 +49,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -81,30 +82,31 @@ private val PecasSaver = listSaver<SnapshotStateList<Peca>, String>(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaOrdemServico(repo: Repositorio, voltar: () -> Unit, abrirTecnicos: () -> Unit) {
+fun TelaOrdemServico(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     var data by rememberSaveable { mutableStateOf(hojeUtc()) }
     var aeronave by rememberSaveable { mutableStateOf("") }
     var cliente by rememberSaveable { mutableStateOf("") }
     var tipo by rememberSaveable { mutableStateOf<TipoManutencao?>(null) }
     var problema by rememberSaveable { mutableStateOf("") }
     val pecas = rememberSaveable(saver = PecasSaver) { mutableStateListOf(Peca("", 1)) }
-    var tecnicoId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Mecânico: começa com quem está logado; pode digitar outro nome cadastrado
+    var mecanico by rememberSaveable { mutableStateOf(sessao.nome) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendoData by remember { mutableStateOf(false) }
     var assinando by remember { mutableStateOf(false) }
     var salva by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    val tecnicos = remember { repo.tecnicos() }
-    val tecnico = tecnicos.firstOrNull { it.id == tecnicoId }
+    val assinantes = remember { servidor.assinantes(sessao) }
+    val tecnico = assinantes.firstOrNull { it.nome.equals(mecanico.trim(), ignoreCase = true) }
 
     fun limpar() {
         data = hojeUtc(); aeronave = ""; cliente = ""; tipo = null; problema = ""
-        pecas.clear(); pecas.add(Peca("", 1)); tecnicoId = null; erro = null; salva = null
+        pecas.clear(); pecas.add(Peca("", 1)); mecanico = sessao.nome; erro = null; salva = null
     }
 
     val numero = salva
     if (numero != null) {
-        OsSalva(repo.ordens().first { it.numero == numero }, voltar, novaOs = { limpar() })
+        OsSalva(servidor.ordens(sessao).first { it.numero == numero }, voltar, novaOs = { limpar() })
         return
     }
 
@@ -178,27 +180,7 @@ fun TelaOrdemServico(repo: Repositorio, voltar: () -> Unit, abrirTecnicos: () ->
             }
 
             Titulo("Mecânico responsável")
-            if (tecnicos.isEmpty()) {
-                Text("Nenhum técnico cadastrado. Cadastre os técnicos e as senhas de assinatura.")
-                OutlinedButton(onClick = abrirTecnicos) { Text("Cadastrar técnicos") }
-            }
-            tecnicos.forEach { t ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = tecnicoId == t.id,
-                            onClick = { tecnicoId = t.id },
-                            role = Role.RadioButton,
-                        )
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = tecnicoId == t.id, onClick = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(t.nome, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
+            CampoMecanico(mecanico, { mecanico = it }, assinantes)
 
             erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
@@ -210,7 +192,7 @@ fun TelaOrdemServico(repo: Repositorio, voltar: () -> Unit, abrirTecnicos: () ->
                         tipo == null -> "Escolha: preventiva ou corretiva."
                         tipo == TipoManutencao.Corretiva && problema.isBlank() ->
                             "Descreva o problema ou quadro apresentado."
-                        tecnico == null -> "Escolha o mecânico responsável."
+                        tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista de técnicos cadastrados."
                         else -> null
                     }
                     if (erro == null) assinando = true
@@ -241,11 +223,12 @@ fun TelaOrdemServico(repo: Repositorio, voltar: () -> Unit, abrirTecnicos: () ->
     if (assinando && tecnico != null) {
         Assinatura(
             tecnico = tecnico,
-            confere = { repo.confereSenha(tecnico, it) },
+            confere = { servidor.confereAssinatura(sessao, tecnico.id, it) },
             cancelar = { assinando = false },
             assinado = {
                 assinando = false
-                salva = repo.salvarOrdem(
+                salva = servidor.salvarOrdem(
+                    sessao,
                     OrdemServico(
                         numero = 0,
                         data = data,
@@ -256,6 +239,7 @@ fun TelaOrdemServico(repo: Repositorio, voltar: () -> Unit, abrirTecnicos: () ->
                         pecas = pecas.filter { it.nome.isNotBlank() }.map { it.copy(nome = it.nome.trim()) },
                         tecnicoId = tecnico.id,
                         tecnicoNome = tecnico.nome,
+                        registradaPorNome = sessao.nome,
                         assinadaEm = System.currentTimeMillis(),
                     ),
                 )
@@ -323,7 +307,7 @@ private fun LinhaPeca(
 /** Pede a senha do técnico: é a assinatura da OS. */
 @Composable
 private fun Assinatura(
-    tecnico: Tecnico,
+    tecnico: Usuario,
     confere: (String) -> Boolean,
     cancelar: () -> Unit,
     assinado: () -> Unit,
@@ -335,17 +319,17 @@ private fun Assinatura(
         title = { Text("Assinatura de ${tecnico.nome}") },
         text = {
             Column {
-                Text("Digite a senha de ${tecnico.nome} para assinar e salvar a ordem de serviço.")
+                Text("Digite a senha de login de ${tecnico.nome}. Ela é a assinatura dele nesta ordem de serviço.")
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = senha,
                     onValueChange = { senha = it; errada = false },
-                    label = { Text("Senha do técnico") },
+                    label = { Text("Senha de ${tecnico.nome.substringBefore(' ')}") },
                     singleLine = true,
                     isError = errada,
                     supportingText = { if (errada) Text("Senha incorreta.") },
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
             }
         },
@@ -359,33 +343,80 @@ private fun Assinatura(
 @Composable
 private fun OsSalva(os: OrdemServico, voltar: () -> Unit, novaOs: () -> Unit) {
     TelaComVoltar("Ordem de serviço salva", voltar) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "OS nº %04d".format(os.numero),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text("Assinada por ${os.tecnicoNome}")
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Item("Data", formatarData(os.data))
-        Item("Aeronave", os.aeronave)
-        Item("Cliente", os.cliente)
-        Item("Manutenção", os.tipo.rotulo)
-        if (os.tipo == TipoManutencao.Corretiva) Item("Problema / quadro apresentado", os.problema)
-        Item(
-            "Peças trocadas",
-            if (os.pecas.isEmpty()) "Nenhuma" else os.pecas.joinToString("\n") { "${it.quantidade}× ${it.nome}" },
-        )
+        DetalheOs(os)
         Spacer(Modifier.height(20.dp))
         Button(onClick = novaOs, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Nova ordem de serviço") }
         OutlinedButton(onClick = voltar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text("Voltar ao início")
+        }
+    }
+}
+
+/** Todos os dados de uma OS (usado ao salvar e nos Registros). */
+@Composable
+fun DetalheOs(os: OrdemServico) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "OS nº %04d".format(os.numero),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text("Assinada por ${os.tecnicoNome}")
+            Text(
+                "em " + SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR")).format(os.assinadaEm),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Item("Data do serviço", formatarData(os.data))
+    Item("Aeronave", os.aeronave)
+    Item("Cliente", os.cliente)
+    Item("Manutenção", os.tipo.rotulo)
+    if (os.tipo == TipoManutencao.Corretiva) Item("Problema / quadro apresentado", os.problema)
+    Item(
+        "Peças trocadas",
+        if (os.pecas.isEmpty()) "Nenhuma" else os.pecas.joinToString("\n") { "${it.quantidade}× ${it.nome}" },
+    )
+    if (os.registradaPorNome.isNotBlank() && os.registradaPorNome != os.tecnicoNome) {
+        Item("Registrada no celular de", os.registradaPorNome)
+    }
+}
+
+/** Campo do mecânico: sugere os nomes cadastrados enquanto digita. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CampoMecanico(texto: String, mudar: (String) -> Unit, pessoas: List<Usuario>) {
+    var aberto by remember { mutableStateOf(false) }
+    val busca = normalizar(texto)
+    val sugestoes = pessoas.filter { busca.isEmpty() || normalizar(it.nome).contains(busca) }
+    val valido = pessoas.any { it.nome.equals(texto.trim(), ignoreCase = true) }
+    ExposedDropdownMenuBox(expanded = aberto && sugestoes.isNotEmpty(), onExpandedChange = { aberto = it }) {
+        OutlinedTextField(
+            value = texto,
+            onValueChange = { mudar(it); aberto = true },
+            label = { Text("Nome do mecânico") },
+            singleLine = true,
+            isError = texto.isNotBlank() && !valido,
+            supportingText = {
+                Text(if (valido) "Técnico cadastrado ✓" else "Escolha um nome da lista")
+            },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = aberto) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryEditable),
+        )
+        ExposedDropdownMenu(expanded = aberto && sugestoes.isNotEmpty(), onDismissRequest = { aberto = false }) {
+            sugestoes.forEach { u ->
+                DropdownMenuItem(
+                    text = { Text(u.nome) },
+                    onClick = { mudar(u.nome); aberto = false },
+                )
+            }
         }
     }
 }

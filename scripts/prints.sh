@@ -56,7 +56,7 @@ esconde_teclado() {
 
 digita() {
   esconde_teclado
-  tap "texto=$1" && sleep 1 && adb shell input text "$2"
+  tap "texto=$1" && sleep 1 && adb shell input text "${2// /%s}"
 }
 
 rola_topo() {
@@ -73,6 +73,20 @@ voltar() {
   sleep 1
 }
 
+entra() {
+  digita "Empresa" "$1"
+  digita "Usuário" "$2"
+  digita "Senha" "$3"
+  esconde_teclado
+  tap "texto=Entrar"
+  sleep 4
+}
+
+sai() {
+  tap "texto=Configurações"; sleep 2
+  tap "texto=Sair da conta"; sleep 2
+}
+
 adb shell settings put global hide_error_dialogs 1
 adb shell input keyevent KEYCODE_HOME
 sleep 20
@@ -86,40 +100,17 @@ n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_abertura.png"
 sleep 6
 print login
 
-# Senha curta: mostra a mensagem de erro
-digita "E-mail" "teste@syncrodrone.com"
-digita "Senha" "123"
-esconde_teclado
-tap "texto=Entrar"
-sleep 2
-print erro_senha_curta
+# Senha errada
+entra "Oficina Demo" "carlos" "errada"
+print login_senha_errada
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity
+sleep 5
 
-# Cria a conta de teste
-tap "texto=Não tem conta? Criar conta"
-sleep 1
-print criar_conta
-digita "Senha" "456789"   # completa a senha: 123456789
-digita "Confirmar senha" "123456789"
-esconde_teclado
-sleep 1
-tap "texto=Criar conta"
-sleep 4
-print inicio
+# ---------- Técnico (Carlos) ----------
+entra "Oficina Demo" "carlos" "carlos123"
+print inicio_tecnico
 
-# Cadastra um técnico (a senha dele é a assinatura das OS)
-tap "texto=Configurações"; sleep 2
-tap "texto=Técnicos"; sleep 2
-digita "Nome do técnico" "Carlos"
-digita "Senha de assinatura" "1234"
-digita "Repetir senha" "1234"
-esconde_teclado
-tap "texto=Cadastrar"; sleep 2
-rola_topo
-print tecnicos
-voltar
-voltar
-
-# Registra uma ordem de serviço corretiva com duas peças
 tap "texto=Registrar ordem de serviço"; sleep 2
 print os_vazia
 digita "Aeronave" "DJI Agras T40 SN 1581F45"
@@ -127,40 +118,64 @@ digita "Cliente" "Fazenda Boa Vista"
 esconde_teclado
 tap "texto=Corretiva"; sleep 1
 digita "Problema / quadro apresentado" "Vibracao forte no braco 2 durante o voo"
-digita "Peça 1" "Helice"
+digita "Peça 1" "Helice 54 pol"
 esconde_teclado
 for k in 1 2 3; do tap "desc=Mais uma unidade da peça 1"; sleep 0.5; done
 tap "texto=Adicionar peça"; sleep 1
 digita "Peça 2" "Motor M2"
 esconde_teclado
-tap "texto=Carlos"; sleep 1
 print os_preenchida
 tap "texto=Assinar e salvar"; sleep 2
-digita "Senha do técnico" "0000"
-tap "texto=Assinar"; sleep 1
-print assinatura_senha_errada
-apaga 4
-adb shell input text "1234"
+digita "Senha de Carlos" "000000"
 tap "texto=Assinar"; sleep 2
+print assinatura_senha_errada
+apaga 6
+adb shell input text "carlos123"
+tap "texto=Assinar"; sleep 3
 print os_salva
 tap "texto=Voltar ao início"; sleep 2
 
-tap "texto=Registrar ordem de serviço"; sleep 2
-print ordem_de_servico
-voltar
 tap "texto=Registros"; sleep 2
-print registros
+print registros_tecnico
+tap "texto=Fazenda Boa Vista — DJI Agras T40 SN 1581F45"; sleep 2
+print os_detalhe_tecnico
+voltar
 voltar
 tap "texto=Configurações"; sleep 2
-print configuracoes
-
-# Sai e entra de novo com a mesma conta
+print configuracoes_tecnico
 tap "texto=Sair da conta"; sleep 2
-digita "E-mail" "teste@syncrodrone.com"
-digita "Senha" "123456789"
+
+# ---------- Administrador ----------
+entra "oficina demo" "admin" "admin123"
+print inicio_adm
+tap "texto=Configurações"; sleep 2
+print configuracoes_adm
+tap "texto=Técnicos"; sleep 2
+digita "Nome completo" "Ana Lima"
+digita "Usuário de login" "ana"
+digita "Senha" "ana12345"
 esconde_teclado
-tap "texto=Entrar"; sleep 3
-print entrou_de_novo
+tap "texto=Cadastrar"; sleep 3
+rola_topo
+print tecnicos_adm
+tap "texto=Carlos Souza"; sleep 2
+print alterar_tecnico
+tap "texto=Cancelar"; sleep 1
+voltar
+voltar
+tap "texto=Registros"; sleep 2
+tap "texto=Fazenda Boa Vista — DJI Agras T40 SN 1581F45"; sleep 2
+rola_topo
+adb shell input swipe 540 1700 540 900 300; sleep 1
+print os_detalhe_adm
+voltar
+voltar
+sai
+
+# ---------- Outra empresa: não vê nada da Oficina Demo ----------
+entra "Outra Oficina" "admin" "outra123"
+tap "texto=Registros"; sleep 2
+print registros_outra_empresa
 
 # Erros do app (travamentos), para conferir
 adb logcat -d -b crash > "$OUT/erros.txt" 2>/dev/null

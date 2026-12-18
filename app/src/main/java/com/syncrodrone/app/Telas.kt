@@ -56,7 +56,7 @@ private val menus = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaInicio(abrir: (Tela) -> Unit) {
+fun TelaInicio(sessao: Sessao, abrir: (Tela) -> Unit) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -85,6 +85,10 @@ fun TelaInicio(abrir: (Tela) -> Unit) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            Column {
+                Text(sessao.empresaNome, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("${sessao.nome} · ${sessao.papel.rotulo}", style = MaterialTheme.typography.bodyMedium)
+            }
             menus.forEach { item ->
                 Card(
                     onClick = { abrir(item.tela) },
@@ -156,28 +160,32 @@ fun TelaEmConstrucao(titulo: String, texto: String, voltar: () -> Unit) {
 
 @Composable
 fun TelaConfiguracoes(
-    email: String,
-    modoTeste: Boolean,
+    sessao: Sessao,
     voltar: () -> Unit,
-    abrirTecnicos: () -> Unit,
+    abrirEquipe: () -> Unit,
     sair: () -> Unit,
 ) {
     TelaComVoltar("Configurações", voltar) {
-        Card(
-            onClick = abrirTecnicos,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Técnicos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Cadastro e senhas de assinatura das OS", style = MaterialTheme.typography.bodyMedium)
+        if (sessao.adm) {
+            Card(
+                onClick = abrirEquipe,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Técnicos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Cadastrar, mudar nome, usuário e senha", style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
-        Linha("Conta", email)
-        Linha("Servidor", if (modoTeste) "Modo de teste (só neste celular)" else "Nuvem (Firebase)")
+        Linha("Empresa", sessao.empresaNome)
+        Linha("Nome", sessao.nome)
+        Linha("Usuário", sessao.login)
+        Linha("Perfil", sessao.papel.rotulo)
+        Linha("Servidor", "Modo de teste (só neste celular)")
         val ctx = LocalContext.current
         val versao = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "-"
         Linha("Versão", versao)
@@ -189,7 +197,7 @@ fun TelaConfiguracoes(
 }
 
 @Composable
-private fun Linha(rotulo: String, valor: String) {
+fun Linha(rotulo: String, valor: String) {
     Column(Modifier.padding(vertical = 10.dp)) {
         Text(rotulo, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text(valor, style = MaterialTheme.typography.bodyLarge)

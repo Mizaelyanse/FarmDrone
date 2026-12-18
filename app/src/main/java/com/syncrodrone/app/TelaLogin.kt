@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -39,34 +40,28 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
-fun TelaLogin(auth: Autenticacao, entrou: () -> Unit) {
-    var email by rememberSaveable { mutableStateOf("") }
+fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
+    var empresa by rememberSaveable { mutableStateOf("") }
+    var usuario by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
-    var confirmar by rememberSaveable { mutableStateOf("") }
-    var criando by rememberSaveable { mutableStateOf(false) }
     var mostrarSenha by rememberSaveable { mutableStateOf(false) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
     var carregando by rememberSaveable { mutableStateOf(false) }
     val escopo = rememberCoroutineScope()
 
     fun enviar() {
-        val e = email.trim().lowercase()
         erro = null
         escopo.launch {
             carregando = true
             try {
-                Autenticacao.validar(e, senha)
-                if (criando) {
-                    if (senha != confirmar) throw ErroLogin("As senhas não são iguais.")
-                    auth.criarConta(e, senha)
-                } else {
-                    auth.entrar(e, senha)
-                }
-                entrou()
-            } catch (x: ErroLogin) {
+                val sessao = withContext(Dispatchers.Default) { servidor.entrar(empresa, usuario, senha) }
+                entrou(sessao)
+            } catch (x: ErroServidor) {
                 erro = x.message
             } finally {
                 carregando = false
@@ -109,18 +104,26 @@ fun TelaLogin(auth: Autenticacao, entrou: () -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                if (criando) "Crie sua conta" else "Acesse sua conta",
+                "Acesse sua conta",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
 
             OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text("E-mail") },
+                value = empresa,
+                onValueChange = { empresa = it },
+                label = { Text("Empresa") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = usuario,
+                onValueChange = { usuario = it },
+                label = { Text("Usuário") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
+                    keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Next,
                 ),
                 modifier = Modifier.fillMaxWidth(),
@@ -138,24 +141,11 @@ fun TelaLogin(auth: Autenticacao, entrou: () -> Unit) {
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
-                    imeAction = if (criando) ImeAction.Next else ImeAction.Done,
+                    imeAction = ImeAction.Done,
                 ),
+                keyboardActions = KeyboardActions(onDone = { enviar() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (criando) {
-                OutlinedTextField(
-                    value = confirmar,
-                    onValueChange = { confirmar = it },
-                    label = { Text("Confirmar senha") },
-                    singleLine = true,
-                    visualTransformation = oculta,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
 
             erro?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
@@ -175,32 +165,29 @@ fun TelaLogin(auth: Autenticacao, entrou: () -> Unit) {
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text(if (criando) "Criar conta" else "Entrar")
+                    Text("Entrar")
                 }
             }
-            TextButton(
-                onClick = {
-                    criando = !criando
-                    erro = null
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            Text(
+                "O acesso é fornecido pela SYNCRO Drone. Esqueceu a senha? " +
+                    "Fale com o administrador da sua empresa.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
             ) {
-                Text(if (criando) "Já tenho conta" else "Não tem conta? Criar conta")
-            }
-
-            if (auth.modoTeste) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
-                ) {
-                    Text(
-                        "Modo de teste: as contas ficam salvas só neste celular " +
-                            "até ligarmos o servidor (Firebase).",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
+                Text(
+                    "Modo de teste (dados só neste celular). Contas de exemplo:\n" +
+                        "• Oficina Demo – admin / admin123 (administrador)\n" +
+                        "• Oficina Demo – carlos / carlos123 (técnico)\n" +
+                        "• Outra Oficina – admin / outra123",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
             }
         }
     }
