@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Registros, Configuracoes, Equipe }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Configuracoes, Equipe }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,9 +60,11 @@ fun App() {
             Tela.Inicio -> TelaInicio(
                 s,
                 pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
+                abertas = servidor.ordens(s).filter { it.status.aberta },
                 abrir = { ir(it) },
             )
             Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
+            Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
             Tela.Registros -> TelaRegistros(servidor, s, voltar)
             Tela.Configuracoes -> TelaConfiguracoes(
                 sessao = s,

@@ -1,5 +1,9 @@
 package com.syncrodrone.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -84,7 +88,7 @@ private fun hojeUtc(): Long {
 fun formatarData(millis: Long): String =
     SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).apply { timeZone = UTC }.format(millis)
 
-private val PecasSaver = listSaver<SnapshotStateList<Peca>, String>(
+val PecasSaver = listSaver<SnapshotStateList<Peca>, String>(
     save = { lista -> lista.flatMap { listOf(it.nome, it.quantidade.toString()) } },
     restore = { l -> l.chunked(2).map { Peca(it[0], it[1].toInt()) }.toMutableStateList() },
 )
@@ -103,6 +107,8 @@ fun TelaOrdemServico(
     var data by rememberSaveable { mutableStateOf(base?.data ?: hojeUtc()) }
     var aeronave by rememberSaveable { mutableStateOf(base?.aeronave ?: "") }
     var cliente by rememberSaveable { mutableStateOf(base?.cliente ?: "") }
+    var serie by rememberSaveable { mutableStateOf(base?.serie ?: "") }
+    var telefone by rememberSaveable { mutableStateOf(base?.telefone ?: "") }
     var tipo by rememberSaveable { mutableStateOf(base?.tipo) }
     var problema by rememberSaveable { mutableStateOf(base?.problema ?: "") }
     val pecas = rememberSaveable(saver = PecasSaver) {
@@ -143,7 +149,7 @@ fun TelaOrdemServico(
     val tecnico = assinantes.firstOrNull { it.nome.equals(mecanico.trim(), ignoreCase = true) }
 
     fun limpar() {
-        data = hojeUtc(); aeronave = ""; cliente = ""; tipo = null; problema = ""
+        data = hojeUtc(); aeronave = ""; cliente = ""; serie = ""; telefone = ""; tipo = null; problema = ""
         pecas.clear(); pecas.add(Peca("", 1)); fotos.clear(); mecanico = sessao.nome; erro = null; salva = null
     }
 
@@ -180,18 +186,35 @@ fun TelaOrdemServico(
                 )
             }
             OutlinedTextField(
-                value = aeronave,
-                onValueChange = { aeronave = it },
-                label = { Text("Aeronave") },
-                placeholder = { Text("Ex.: DJI Agras T40 – nº de série") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
                 value = cliente,
                 onValueChange = { cliente = it },
                 label = { Text("Cliente") },
                 singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = telefone,
+                onValueChange = { telefone = it },
+                label = { Text("Telefone / WhatsApp do cliente") },
+                placeholder = { Text("(16) 99999-9999") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = aeronave,
+                onValueChange = { aeronave = it },
+                label = { Text("Aeronave (modelo)") },
+                placeholder = { Text("Ex.: DJI Agras T40") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = serie,
+                onValueChange = { serie = it },
+                label = { Text("Nº de série") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -264,8 +287,9 @@ fun TelaOrdemServico(
             Button(
                 onClick = {
                     erro = when {
-                        aeronave.isBlank() -> "Informe a aeronave."
                         cliente.isBlank() -> "Informe o cliente."
+                        aeronave.isBlank() -> "Informe a aeronave."
+                        serie.isBlank() -> "Informe o nº de série da aeronave."
                         tipo == null -> "Escolha: preventiva ou corretiva."
                         tipo == TipoManutencao.Corretiva && problema.isBlank() ->
                             "Descreva o problema ou quadro apresentado."
@@ -318,6 +342,8 @@ fun TelaOrdemServico(
                         data = data,
                         aeronave = aeronave.trim(),
                         cliente = cliente.trim(),
+                        serie = serie.trim(),
+                        telefone = telefone.trim(),
                         tipo = tipo!!,
                         problema = if (tipo == TipoManutencao.Corretiva) problema.trim() else "",
                         pecas = pecas.filter { it.nome.isNotBlank() }.map { it.copy(nome = it.nome.trim()) },
@@ -335,7 +361,7 @@ fun TelaOrdemServico(
 }
 
 @Composable
-private fun Titulo(texto: String) {
+fun Titulo(texto: String) {
     Text(
         texto,
         style = MaterialTheme.typography.titleMedium,
@@ -345,7 +371,7 @@ private fun Titulo(texto: String) {
 }
 
 @Composable
-private fun LinhaPeca(
+fun LinhaPeca(
     indice: Int,
     peca: Peca,
     podeRemover: Boolean,
@@ -392,7 +418,7 @@ private fun LinhaPeca(
 
 /** Pede a senha do técnico: é a assinatura da OS. */
 @Composable
-private fun Assinatura(
+fun Assinatura(
     tecnico: Usuario,
     confere: (String) -> Boolean,
     cancelar: () -> Unit,
@@ -443,27 +469,40 @@ private fun OsSalva(os: OrdemServico, empresa: String, voltar: () -> Unit, novaO
 /** Todos os dados de uma OS (usado ao salvar e nos Registros). */
 @Composable
 fun DetalheOs(os: OrdemServico) {
+    val ctx = LocalContext.current
+    val dh = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR"))
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "OS nº %04d".format(os.numero),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text("Assinada por ${os.tecnicoNome}")
-            Text(
-                "em " + SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR")).format(os.assinadaEm),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "OS nº %04d".format(os.numero),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                SeloStatus(os.status)
+            }
+            Text("Entrada assinada por ${os.tecnicoNome}")
+            Text("em " + dh.format(os.assinadaEm), style = MaterialTheme.typography.bodySmall)
         }
     }
     Spacer(Modifier.height(12.dp))
-    Item("Data do serviço", formatarData(os.data))
-    Item("Aeronave", os.aeronave)
+    Item("Data de entrada", formatarData(os.data))
     Item("Cliente", os.cliente)
+    if (os.telefone.isNotBlank()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text("Telefone / WhatsApp", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(os.telefone, style = MaterialTheme.typography.bodyLarge)
+            }
+            TextButton(onClick = { abrirWhatsApp(ctx, os.telefone) }) { Text("WhatsApp") }
+        }
+        HorizontalDivider()
+    }
+    Item("Aeronave", os.aeronave + if (os.serie.isNotBlank()) "\nNº de série: ${os.serie}" else "")
     Item("Manutenção", os.tipo.rotulo)
     if (os.tipo == TipoManutencao.Corretiva) Item("Problema / quadro apresentado", os.problema)
     Item(
@@ -482,12 +521,81 @@ fun DetalheOs(os: OrdemServico) {
         )
         LinhaFotos(os.fotos)
     }
+
+    os.finalizacao?.let { f ->
+        Titulo("Finalização")
+        Item("Serviço executado", f.servicoExecutado)
+        Item("Mão de obra", formatarHoras(f.minutosMaoDeObra))
+        Item("Teste de voo", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
+        if (f.checklist.isNotEmpty()) {
+            Item("Checklist da preventiva", f.checklist.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + it.nome })
+        }
+        if (f.pecasExtras.isNotEmpty()) {
+            Item("Peças adicionais", f.pecasExtras.joinToString("\n") { "${it.quantidade}× ${it.nome}" })
+        }
+        if (f.observacao.isNotBlank()) Item("Observações", f.observacao)
+        Item("Finalizada e assinada por", "${f.tecnicoNome} em ${dh.format(f.assinadaEm)}")
+    }
+
+    os.entrega?.let { e ->
+        Titulo("Entrega")
+        Item("Retirado por", "${e.retiradoPor} em ${dh.format(e.em)}")
+        Text(
+            "Assinatura do cliente",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+        )
+        FotoMiniatura(e.assinatura, 220.dp, ladoPx = 600, escala = ContentScale.Fit)
+    }
+
+    if (os.historico.isNotEmpty()) {
+        Titulo("Andamento")
+        os.historico.reversed().forEach { h ->
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text("${h.status.rotulo} · ${dh.format(h.em)}", fontWeight = FontWeight.SemiBold)
+                if (h.obs.isNotBlank()) Text(h.obs, style = MaterialTheme.typography.bodyMedium)
+                Text("por ${h.porNome}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** Etiqueta colorida do status. */
+@Composable
+fun SeloStatus(status: StatusOs) {
+    val (fundo, texto) = when (status) {
+        StatusOs.Recebido -> Color(0xFFE3E7EE) to Color(0xFF2B3340)
+        StatusOs.EmDiagnostico -> Color(0xFFE8DEF8) to Color(0xFF4A2D7A)
+        StatusOs.AguardandoPeca -> Color(0xFFFFE2C2) to Color(0xFF7A3E00)
+        StatusOs.EmManutencao -> Color(0xFFD3E4FF) to Color(0xFF0B3D7A)
+        StatusOs.Pronto -> Color(0xFFCFF0D6) to Color(0xFF14532D)
+        StatusOs.Entregue -> Color(0xFFE0E0E0) to Color(0xFF424242)
+    }
+    Text(
+        status.rotulo,
+        color = texto,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .background(fundo, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+/** Abre a conversa no WhatsApp com o número do cliente (DDI 55 se faltar). */
+fun abrirWhatsApp(ctx: android.content.Context, telefone: String) {
+    var n = telefone.filter { it.isDigit() }
+    if (n.length in 10..11) n = "55$n"
+    runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n")))
+    }
 }
 
 /** Campo do mecânico: sugere os nomes cadastrados enquanto digita. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CampoMecanico(texto: String, mudar: (String) -> Unit, pessoas: List<Usuario>) {
+fun CampoMecanico(texto: String, mudar: (String) -> Unit, pessoas: List<Usuario>) {
     var aberto by remember { mutableStateOf(false) }
     val busca = normalizar(texto)
     val sugestoes = pessoas.filter { busca.isEmpty() || normalizar(it.nome).contains(busca) }

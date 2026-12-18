@@ -111,19 +111,19 @@ sleep 5
 entra "Oficina Demo" "carlos" "carlos123"
 print inicio_tecnico
 
+# Registro (entrada) de uma OS corretiva
 tap "texto=Registrar ordem de serviço"; sleep 2
 print os_vazia
-digita "Aeronave" "DJI Agras T40 SN 1581F45"
 digita "Cliente" "Fazenda Boa Vista"
+digita "Telefone / WhatsApp do cliente" "16991234567"
+digita "Aeronave (modelo)" "DJI Agras T40"
+digita "Nº de série" "1581F45"
 esconde_teclado
 tap "texto=Corretiva"; sleep 1
 digita "Problema / quadro apresentado" "Vibracao forte no braco 2 durante o voo"
 digita "Peça 1" "Helice 54 pol"
 esconde_teclado
 for k in 1 2 3; do tap "desc=Mais uma unidade da peça 1"; sleep 0.5; done
-tap "texto=Adicionar peça"; sleep 1
-digita "Peça 2" "Motor M2"
-esconde_teclado
 print os_preenchida
 tap "texto=Assinar e salvar"; sleep 2
 digita "Senha de Carlos" "000000"
@@ -134,14 +134,71 @@ adb shell input text "carlos123"
 tap "texto=Assinar"; sleep 3
 print os_salva
 tap "texto=Voltar ao início"; sleep 2
+print inicio_com_andamento
+
+# OS em andamento: muda status, finaliza e entrega
+tap "texto=OS em andamento"; sleep 2
+print andamento
+tap "texto=OS nº 0005 · Fazenda Boa Vista"; sleep 2
+tap "texto=Mudar status"; sleep 2
+tap "texto=Aguardando peça"; sleep 1
+digita "O que falta / observação" "Motor M2 encomendado, chega sexta"
+esconde_teclado
+tap "texto=Salvar"; sleep 2
+print status_mudado
+voltar
+print andamento_atualizado
+tap "texto=OS nº 0005 · Fazenda Boa Vista"; sleep 2
+tap "texto=Finalizar serviço"; sleep 2
+digita "O que foi feito" "Troca do motor M2 e das helices, balanceamento"
+digita "Horas" "2"
+digita "Minutos" "30"
+esconde_teclado
+tap "texto=Sim"; sleep 1
+digita "Observação do teste de voo" "Voo de 5 min sem vibracao"
+esconde_teclado
+tap "texto=Adicionar peça adicional"; sleep 1
+digita "Peça 1" "Motor M2"
+esconde_teclado
+print finalizar
+tap "texto=Assinar e finalizar"; sleep 2
+digita "Senha de Carlos" "carlos123"
+tap "texto=Assinar"; sleep 3
+print os_pronta
+tap "texto=Entregar ao cliente (assinatura)"; sleep 2
+# Cliente assina com o dedo no quadro
+dump
+AREA=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse("/tmp/ui.xml").getroot().iter("node"):
+    if "Quadro de assinatura" in n.get("content-desc", ""):
+        print(*re.findall(r"\d+", n.get("bounds")))
+        break
+PY
+)
+if [ -n "$AREA" ]; then
+  set -- $AREA
+  x1=$1; y1=$2; x2=$3; y2=$4; w=$((x2 - x1)); h=$((y2 - y1))
+  adb shell input swipe $((x1 + w / 10)) $((y1 + h * 7 / 10)) $((x1 + w * 3 / 10)) $((y1 + h * 2 / 10)) 300
+  adb shell input swipe $((x1 + w * 3 / 10)) $((y1 + h * 3 / 10)) $((x1 + w * 5 / 10)) $((y1 + h * 7 / 10)) 300
+  adb shell input swipe $((x1 + w * 5 / 10)) $((y1 + h * 6 / 10)) $((x1 + w * 9 / 10)) $((y1 + h * 4 / 10)) 300
+fi
+sleep 1
+print entregar_assinatura
+tap "texto=Confirmar entrega"; sleep 3
+print os_entregue
+adb shell input swipe 540 1800 540 300 300; sleep 1
+adb shell input swipe 540 1800 540 300 300; sleep 1
+print os_entregue_fim
+voltar
+voltar
 
 tap "texto=Registros"; sleep 2
 print registros_por_mes
 
-# Técnico edita a OS: assina de novo e fica pendente
-tap "texto=Fazenda Boa Vista — DJI Agras T40 SN 1581F45"; sleep 2
-print os_detalhe_tecnico
-tap "texto=Editar OS"; sleep 2
+# Técnico edita os dados de entrada: assina de novo e fica pendente
+tap "texto=Fazenda Boa Vista — DJI Agras T40"; sleep 2
+tap "texto=Editar dados de entrada"; sleep 2
 print os_editar
 tap "desc=Mais uma unidade da peça 1"; sleep 1
 tap "texto=Assinar e enviar para aprovação"; sleep 2
@@ -151,30 +208,22 @@ rola_topo
 print os_pendente_tecnico
 voltar
 
-# Busca por cliente
-digita "Buscar cliente, aeronave ou nº" "boa vista"
+# Busca por cliente e PDF de uma OS completa (fotos, checklist, assinatura do cliente)
+digita "Buscar cliente, aeronave ou nº" "santa luzia"
 esconde_teclado
 sleep 1
 print busca_cliente
-
-# OS com fotos e o PDF dela
-apaga 12
-adb shell input text "rio%sverde"
-esconde_teclado
-tap "texto=Agropecuária Rio Verde — XAG P100 SN 7781"; sleep 2
-adb shell input swipe 540 1700 540 700 300; sleep 1
-print os_com_fotos_e_pdf
+tap "texto=Sítio Santa Luzia — DJI Agras T30"; sleep 2
+print os_completa
 tap "texto=Baixar PDF"; sleep 4
 print salvar_pdf
 tap "texto=SAVE" || tap "texto=Save" || tap "texto=SALVAR" || tap "texto=Salvar"
 sleep 4
 adb shell ls -l /sdcard/Download/ 2>&1
-adb pull /sdcard/Download/OS-0002.pdf "$OUT/OS-0002.pdf" || echo "PDF nao encontrado" >&2
-print pdf_salvo
+adb pull /sdcard/Download/OS-0001.pdf "$OUT/OS-0001.pdf" || echo "PDF nao encontrado" >&2
 voltar
 voltar
 tap "texto=Configurações"; sleep 2
-print configuracoes_tecnico
 tap "texto=Sair da conta"; sleep 2
 
 # ---------- Administrador ----------

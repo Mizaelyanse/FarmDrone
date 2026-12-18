@@ -56,10 +56,12 @@ private fun dataHora(millis: Long) = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", 
 /** Lista das OS da empresa, separadas por mês, com busca por cliente e data. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
+fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, andamento: Boolean = false) {
     var ordens by remember { mutableStateOf(servidor.ordens(sessao)) }
     var aberta by rememberSaveable { mutableStateOf<Int?>(null) }
-    var editando by rememberSaveable { mutableStateOf(false) }
+    // Tela aberta por cima do detalhe: "editar", "finalizar" ou "entregar"
+    var sub by rememberSaveable { mutableStateOf<String?>(null) }
+    var mudandoStatus by remember { mutableStateOf(false) }
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
     var busca by rememberSaveable { mutableStateOf("") }
     var dia by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -71,14 +73,28 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     fun recarregar() { ordens = servidor.ordens(sessao) }
 
     val os = ordens.firstOrNull { it.numero == aberta }
-    if (os != null && editando) {
-        BackHandler { editando = false }
+    if (os != null && sub == "finalizar") {
+        BackHandler { sub = null }
+        TelaFinalizar(servidor, sessao, os, voltar = { sub = null }) {
+            sub = null; recarregar(); aviso = "Serviço finalizado. A OS está Pronta para entrega."
+        }
+        return
+    }
+    if (os != null && sub == "entregar") {
+        BackHandler { sub = null }
+        TelaEntregar(servidor, sessao, os, voltar = { sub = null }) {
+            sub = null; recarregar(); aviso = "Entrega registrada. OS encerrada."
+        }
+        return
+    }
+    if (os != null && sub == "editar") {
+        BackHandler { sub = null }
         TelaOrdemServico(
             servidor, sessao,
-            voltar = { editando = false },
+            voltar = { sub = null },
             editando = os,
             aoEditar = { pendente ->
-                editando = false
+                sub = null
                 recarregar()
                 aviso = if (pendente) "Edição assinada e enviada. Fica pendente até o administrador confirmar."
                 else "Alterações salvas."
@@ -91,11 +107,27 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         DetalheRegistro(
             os, sessao, aviso,
             voltar = { aberta = null; aviso = null },
-            editar = { aviso = null; editando = true },
+            editar = { aviso = null; sub = "editar" },
+            mudarStatus = { mudandoStatus = true },
+            finalizar = { aviso = null; sub = "finalizar" },
+            entregar = { aviso = null; sub = "entregar" },
             confirmar = { servidor.confirmarEdicao(sessao, os.numero); recarregar(); aviso = "Edição confirmada." },
             recusar = { servidor.recusarEdicao(sessao, os.numero); recarregar(); aviso = "Edição recusada. A OS continua como estava." },
             excluir = { servidor.excluirOrdem(sessao, os.numero); recarregar(); aberta = null; aviso = null },
         )
+        if (mudandoStatus) {
+            DialogoStatus(os.status, cancelar = { mudandoStatus = false }) { st, obs ->
+                servidor.mudarStatus(sessao, os.numero, st, obs)
+                recarregar()
+                mudandoStatus = false
+                aviso = "Status: ${st.rotulo}"
+            }
+        }
+        return
+    }
+
+    if (andamento) {
+        ListaAndamento(ordens, sessao, voltar) { aberta = it; aviso = null }
         return
     }
 
@@ -224,6 +256,82 @@ fun TelaRegistros(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     }
 }
 
+/** OS abertas, agrupadas por status: o ADM vê de longe o que falta em cada aeronave. */
+@Composable
+private fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: () -> Unit, abrir: (Int) -> Unit) {
+    TelaComVoltar("OS em andamento", voltar) {
+        val abertas = ordens.filter { it.status.aberta }
+        Text(
+            if (abertas.isEmpty()) "Nenhuma OS em andamento."
+            else "${abertas.size} OS na oficina · ${abertas.count { it.status == StatusOs.Pronto }} prontas para entrega",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        StatusOs.entries.filter { it.aberta }.forEach { st ->
+            val doStatus = abertas.filter { it.status == st }.sortedBy { it.data }
+            if (doStatus.isNotEmpty()) {
+                Row(Modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SeloStatus(st)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${doStatus.size}", fontWeight = FontWeight.SemiBold)
+                }
+                doStatus.forEach { o ->
+                    Card(onClick = { abrir(o.numero) }, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                "OS nº %04d · %s".format(o.numero, o.cliente),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text("${o.aeronave} · série ${o.serie.ifBlank { "—" }}")
+                            val dias = ((System.currentTimeMillis() - o.data) / 86_400_000L).coerceAtLeast(0)
+                            Text(
+                                "Entrada ${formatarData(o.data)} · " + if (dias == 0L) "hoje" else "há $dias dia(s)",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            o.historico.lastOrNull()?.obs?.takeIf { it.isNotBlank() }?.let {
+                                Text("“$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Escolher o novo status e dizer o que falta. */
+@Composable
+private fun DialogoStatus(atual: StatusOs, cancelar: () -> Unit, salvar: (StatusOs, String) -> Unit) {
+    var st by remember { mutableStateOf(atual) }
+    var obs by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = cancelar,
+        title = { Text("Mudar status") },
+        text = {
+            Column {
+                StatusOs.manuais.forEach { s ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { st = s }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = st == s, onClick = { st = s })
+                        Text(s.rotulo)
+                    }
+                }
+                OutlinedTextField(
+                    value = obs,
+                    onValueChange = { obs = it },
+                    label = { Text("O que falta / observação") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { salvar(st, obs) }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = cancelar) { Text("Cancelar") } },
+    )
+}
+
 @Composable
 private fun CartaoOs(o: OrdemServico, abrir: () -> Unit) {
     Card(onClick = abrir, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -235,9 +343,11 @@ private fun CartaoOs(o: OrdemServico, abrir: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                if (o.pendente) Text("PENDENTE", color = Laranja, style = MaterialTheme.typography.labelMedium)
+                if (o.pendente) Text("EDIÇÃO PENDENTE ", color = Laranja, style = MaterialTheme.typography.labelSmall)
+                SeloStatus(o.status)
             }
             Text("${o.cliente} — ${o.aeronave}")
+            if (o.serie.isNotBlank()) Text("Série ${o.serie}", style = MaterialTheme.typography.bodySmall)
             Text(
                 "${o.tipo.rotulo} · ${o.tecnicoNome}",
                 style = MaterialTheme.typography.bodySmall,
@@ -255,6 +365,9 @@ private fun DetalheRegistro(
     aviso: String?,
     voltar: () -> Unit,
     editar: () -> Unit,
+    mudarStatus: () -> Unit,
+    finalizar: () -> Unit,
+    entregar: () -> Unit,
     confirmar: () -> Unit,
     recusar: () -> Unit,
     excluir: () -> Unit,
@@ -302,11 +415,32 @@ private fun DetalheRegistro(
                     if (os.confirmadaPorNome.isNotBlank()) "\nConfirmada por ${os.confirmadaPorNome}" else "",
             )
         }
+        if (os.status.aberta) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Andamento", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        SeloStatus(os.status)
+                    }
+                    if (os.status != StatusOs.Pronto) {
+                        OutlinedButton(onClick = mudarStatus, modifier = Modifier.fillMaxWidth()) { Text("Mudar status") }
+                        Button(onClick = finalizar, modifier = Modifier.fillMaxWidth()) { Text("Finalizar serviço") }
+                    } else {
+                        Button(onClick = entregar, modifier = Modifier.fillMaxWidth()) {
+                            Text("Entregar ao cliente (assinatura)")
+                        }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         BotoesPdf(os, sessao.empresaNome)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = editar, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-            Text(if (os.pendente) "Editar de novo" else "Editar OS")
+        OutlinedButton(onClick = editar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada")
         }
         if (sessao.adm) {
             OutlinedButton(onClick = { excluindo = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

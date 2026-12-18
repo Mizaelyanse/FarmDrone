@@ -64,9 +64,9 @@ jobs:
       - name: PDF em imagem
         if: always()
         run: |
-          if [ -f prints/OS-0002.pdf ]; then
+          if [ -f prints/OS-0001.pdf ]; then
             sudo apt-get install -y -qq poppler-utils > /dev/null
-            pdftoppm -png -r 100 -f 1 -l 1 prints/OS-0002.pdf prints/zz_pdf_os_0002
+            pdftoppm -png -r 100 -f 1 -l 2 prints/OS-0001.pdf prints/zz_pdf_os_0001
           fi
 
       - uses: actions/upload-artifact@v4

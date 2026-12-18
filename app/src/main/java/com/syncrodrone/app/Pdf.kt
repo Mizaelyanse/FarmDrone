@@ -69,15 +69,16 @@ object Pdf {
 
         novaPagina()
         val dataHora = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR"))
-        bloco("Data do serviço", formatarData(os.data))
-        bloco("Aeronave", os.aeronave)
-        bloco("Cliente", os.cliente)
+        bloco("Status", os.status.rotulo)
+        bloco("Data de entrada", formatarData(os.data))
+        bloco("Cliente", os.cliente + if (os.telefone.isNotBlank()) " · ${os.telefone}" else "")
+        bloco("Aeronave", os.aeronave + if (os.serie.isNotBlank()) " · Nº de série ${os.serie}" else "")
         bloco("Tipo de manutenção", os.tipo.rotulo)
         if (os.tipo == TipoManutencao.Corretiva) bloco("Problema / quadro apresentado", os.problema)
 
         // Peças em tabela
         cabe(40f)
-        c.drawText("PEÇAS TROCADAS", M, y, texto(8f, true, AZUL))
+        c.drawText("PEÇAS TROCADAS NA ENTRADA", M, y, texto(8f, true, AZUL))
         y += 14f
         if (os.pecas.isEmpty()) {
             c.drawText("Nenhuma", M, y + 4f, texto(11f)); y += 22f
@@ -95,8 +96,26 @@ object Pdf {
             y += 10f
         }
 
+        // Finalização
+        os.finalizacao?.let { f ->
+            bloco("Serviço executado", f.servicoExecutado)
+            bloco("Mão de obra", formatarHoras(f.minutosMaoDeObra))
+            bloco("Teste de voo", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
+            if (f.checklist.isNotEmpty()) {
+                bloco("Checklist da preventiva", f.checklist.joinToString("   ") { (if (it.ok) "[OK] " else "[  ] ") + it.nome })
+            }
+            if (f.pecasExtras.isNotEmpty()) {
+                bloco("Peças adicionais", f.pecasExtras.joinToString("\n") { "${it.quantidade}× ${it.nome}" })
+            }
+            if (f.observacao.isNotBlank()) bloco("Observações", f.observacao)
+            bloco(
+                "Finalização",
+                "Assinada eletronicamente por ${f.tecnicoNome} em ${dataHora.format(f.assinadaEm)}.",
+            )
+        }
+
         // Assinatura
-        var assin = "Assinada eletronicamente por ${os.tecnicoNome} em ${dataHora.format(os.assinadaEm)}, " +
+        var assin = "Entrada assinada eletronicamente por ${os.tecnicoNome} em ${dataHora.format(os.assinadaEm)}, " +
             "com a senha pessoal do mecânico."
         if (os.registradaPorNome.isNotBlank() && os.registradaPorNome != os.tecnicoNome)
             assin += " Registrada no celular de ${os.registradaPorNome}."
@@ -105,6 +124,23 @@ object Pdf {
             assin += if (os.confirmadaPorNome.isNotBlank()) ", confirmada por ${os.confirmadaPorNome}." else "."
         }
         bloco("Responsável técnico", assin)
+
+        // Entrega com a assinatura do cliente
+        os.entrega?.let { e ->
+            bloco("Entrega", "Retirado por ${e.retiradoPor} em ${dataHora.format(e.em)}.")
+            val assinatura = BitmapFactory.decodeFile(Fotos.arquivo(ctx, e.assinatura).path)
+            if (assinatura != null) {
+                val w = 200f
+                val h = w * assinatura.height / assinatura.width
+                cabe(h + 30f)
+                c.drawBitmap(assinatura, null, RectF(M, y, M + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+                y += h + 4f
+                c.drawRect(M, y, M + w, y + 1f, Paint().apply { color = Color.GRAY })
+                y += 12f
+                c.drawText("Assinatura do cliente: ${e.retiradoPor}", M, y, texto(9f, cor = Color.DKGRAY))
+                y += 20f
+            }
+        }
 
         // Fotos pequenas no fim
         if (os.fotos.isNotEmpty()) {

@@ -43,6 +43,53 @@ data class Peca(val nome: String, val quantidade: Int)
 
 enum class TipoManutencao(val rotulo: String) { Preventiva("Preventiva"), Corretiva("Corretiva") }
 
+/** Andamento da OS na oficina. */
+enum class StatusOs(val rotulo: String) {
+    Recebido("Recebido"),
+    EmDiagnostico("Em diagnóstico"),
+    AguardandoPeca("Aguardando peça"),
+    EmManutencao("Em manutenção"),
+    Pronto("Pronto"),
+    Entregue("Entregue");
+
+    val aberta get() = this != Entregue
+
+    companion object {
+        /** Status que se escolhe à mão (Pronto vem do "Finalizar"; Entregue, da entrega). */
+        val manuais = listOf(Recebido, EmDiagnostico, AguardandoPeca, EmManutencao)
+    }
+}
+
+/** Cada mudança de status fica registrada. */
+data class EventoStatus(val status: StatusOs, val obs: String, val porNome: String, val em: Long)
+
+data class ItemChecklist(val nome: String, val ok: Boolean)
+
+val CHECKLIST_PREVENTIVA = listOf(
+    "Hélices", "Motores", "Braços e travas", "Baterias (ciclos e estufamento)",
+    "Bomba de pulverização", "Bicos e filtros", "Radar e sensores de obstáculo",
+    "GPS / RTK", "Calibração da IMU e bússola", "Cabos e conectores",
+)
+
+/** Fechamento do serviço, assinado pelo mecânico. */
+data class Finalizacao(
+    val servicoExecutado: String,
+    val minutosMaoDeObra: Int,
+    val testeVoo: Boolean,
+    val testeVooObs: String,
+    val checklist: List<ItemChecklist>,
+    val pecasExtras: List<Peca>,
+    val observacao: String,
+    val tecnicoId: String,
+    val tecnicoNome: String,
+    val assinadaEm: Long,
+)
+
+/** Retirada do drone pelo cliente, com assinatura na tela. */
+data class Entrega(val retiradoPor: String, val assinatura: String, val em: Long, val registradaPorNome: String)
+
+fun formatarHoras(minutos: Int) = if (minutos % 60 == 0) "${minutos / 60} h" else "${minutos / 60} h ${minutos % 60} min"
+
 data class OrdemServico(
     val numero: Int,
     val data: Long, // dia do serviço (meia-noite UTC, como o seletor de data devolve)
@@ -56,6 +103,13 @@ data class OrdemServico(
     val registradaPorNome: String, // quem estava logado no celular
     val assinadaEm: Long,
     val fotos: List<String> = emptyList(), // só no registro; a edição não muda as fotos
+    val serie: String = "",
+    val telefone: String = "",
+    // Ciclo de vida
+    val status: StatusOs = StatusOs.Recebido,
+    val historico: List<EventoStatus> = emptyList(),
+    val finalizacao: Finalizacao? = null,
+    val entrega: Entrega? = null,
     // Última edição aplicada
     val editadaPorNome: String = "",
     val editadaEm: Long = 0,
@@ -66,6 +120,13 @@ data class OrdemServico(
     val propostaEm: Long = 0,
 ) {
     val pendente get() = proposta != null
+
+    /** Aplica os dados de entrada de [e] mantendo fotos, andamento, finalização e entrega desta OS. */
+    fun comEntradaDe(e: OrdemServico) = copy(
+        data = e.data, aeronave = e.aeronave, serie = e.serie, cliente = e.cliente, telefone = e.telefone,
+        tipo = e.tipo, problema = e.problema, pecas = e.pecas,
+        tecnicoId = e.tecnicoId, tecnicoNome = e.tecnicoNome, assinadaEm = e.assinadaEm,
+    )
 }
 
 /** Erro com mensagem pronta para mostrar na tela. */
@@ -226,7 +287,10 @@ class Servidor(context: Context) {
     /** Salva a OS com o próximo número da empresa e devolve esse número. */
     fun salvarOrdem(s: Sessao, os: OrdemServico): Int {
         val numero = prefs.getInt(K_ULTIMO + s.empresa, 0) + 1
-        val nova = os.copy(numero = numero, registradaPorNome = s.nome)
+        val nova = os.copy(
+            numero = numero, registradaPorNome = s.nome, status = StatusOs.Recebido,
+            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na oficina", s.nome, os.assinadaEm)),
+        )
         gravarOrdens(s, ordens(s) + nova)
         prefs.edit().putInt(K_ULTIMO + s.empresa, numero).apply()
         return numero
@@ -241,14 +305,13 @@ class Servidor(context: Context) {
         val lista = ordens(s)
         val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
         val nova = if (s.adm) {
-            editada.copy(
-                numero = numero, registradaPorNome = atual.registradaPorNome, fotos = atual.fotos,
+            atual.comEntradaDe(editada).copy(
                 editadaPorNome = s.nome, editadaEm = agora, confirmadaPorNome = "",
                 proposta = null, propostaPorNome = "", propostaEm = 0,
             )
         } else {
             atual.copy(
-                proposta = editada.copy(numero = numero, registradaPorNome = atual.registradaPorNome, fotos = atual.fotos),
+                proposta = atual.comEntradaDe(editada).copy(proposta = null),
                 propostaPorNome = s.nome,
                 propostaEm = agora,
             )
@@ -263,7 +326,7 @@ class Servidor(context: Context) {
         val lista = ordens(s)
         val atual = lista.firstOrNull { it.numero == numero } ?: return
         val p = atual.proposta ?: return
-        val aplicada = p.copy(
+        val aplicada = atual.comEntradaDe(p).copy(
             editadaPorNome = atual.propostaPorNome, editadaEm = atual.propostaEm,
             confirmadaPorNome = s.nome, proposta = null, propostaPorNome = "", propostaEm = 0,
         )
@@ -280,9 +343,52 @@ class Servidor(context: Context) {
         )
     }
 
+    /** Técnico ou ADM muda o andamento (com observação do que falta). */
+    fun mudarStatus(s: Sessao, numero: Int, status: StatusOs, obs: String) {
+        atualizar(s, numero) {
+            if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
+            it.copy(status = status, historico = it.historico + EventoStatus(status, obs.trim(), s.nome, agora()))
+        }
+    }
+
+    /** Fecha o serviço (já assinado pelo mecânico): a OS fica Pronta para entrega. */
+    fun finalizar(s: Sessao, numero: Int, f: Finalizacao) {
+        atualizar(s, numero) {
+            if (it.status == StatusOs.Entregue) throw ErroServidor("Essa OS já foi entregue.")
+            it.copy(
+                status = StatusOs.Pronto,
+                finalizacao = f,
+                historico = it.historico + EventoStatus(StatusOs.Pronto, "Serviço finalizado", s.nome, agora()),
+            )
+        }
+    }
+
+    /** Cliente assinou na tela e retirou o drone. */
+    fun entregar(s: Sessao, numero: Int, retiradoPor: String, assinatura: String) {
+        atualizar(s, numero) {
+            if (it.status != StatusOs.Pronto) throw ErroServidor("Finalize o serviço antes de entregar.")
+            it.copy(
+                status = StatusOs.Entregue,
+                entrega = Entrega(retiradoPor.trim(), assinatura, agora(), s.nome),
+                historico = it.historico + EventoStatus(StatusOs.Entregue, "Retirado por ${retiradoPor.trim()}", s.nome, agora()),
+            )
+        }
+    }
+
+    private fun agora() = System.currentTimeMillis()
+
+    private fun atualizar(s: Sessao, numero: Int, mudar: (OrdemServico) -> OrdemServico) {
+        val lista = ordens(s)
+        val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+        val nova = mudar(atual)
+        gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
+    }
+
     fun excluirOrdem(s: Sessao, numero: Int) {
         exigeAdm(s)
-        ordens(s).firstOrNull { it.numero == numero }?.let { Fotos.apagar(contexto, it.fotos) }
+        ordens(s).firstOrNull { it.numero == numero }?.let {
+            Fotos.apagar(contexto, it.fotos + listOfNotNull(it.entrega?.assinatura))
+        }
         gravarOrdens(s, ordens(s).filter { it.numero != numero })
     }
 
@@ -308,6 +414,27 @@ class Servidor(context: Context) {
             .put("registradaPorNome", os.registradaPorNome)
             .put("assinadaEm", os.assinadaEm)
             .put("fotos", JSONArray(os.fotos))
+            .put("serie", os.serie)
+            .put("telefone", os.telefone)
+            .put("status", os.status.name)
+            .put("historico", JSONArray().apply {
+                os.historico.forEach {
+                    put(JSONObject().put("status", it.status.name).put("obs", it.obs).put("por", it.porNome).put("em", it.em))
+                }
+            })
+            .put("finalizacao", os.finalizacao?.let { f ->
+                JSONObject()
+                    .put("servico", f.servicoExecutado).put("minutos", f.minutosMaoDeObra)
+                    .put("testeVoo", f.testeVoo).put("testeVooObs", f.testeVooObs)
+                    .put("checklist", JSONArray().apply { f.checklist.forEach { put(JSONObject().put("nome", it.nome).put("ok", it.ok)) } })
+                    .put("pecasExtras", pecasJson(f.pecasExtras))
+                    .put("obs", f.observacao).put("tecnicoId", f.tecnicoId).put("tecnicoNome", f.tecnicoNome)
+                    .put("assinadaEm", f.assinadaEm)
+            } ?: JSONObject.NULL)
+            .put("entrega", os.entrega?.let { e ->
+                JSONObject().put("retiradoPor", e.retiradoPor).put("assinatura", e.assinatura)
+                    .put("em", e.em).put("por", e.registradaPorNome)
+            } ?: JSONObject.NULL)
             .put("editadaPorNome", os.editadaPorNome)
             .put("editadaEm", os.editadaEm)
             .put("confirmadaPorNome", os.confirmadaPorNome)
@@ -315,6 +442,12 @@ class Servidor(context: Context) {
             .put("propostaPorNome", os.propostaPorNome)
             .put("propostaEm", os.propostaEm)
     }
+
+    private fun pecasJson(l: List<Peca>) =
+        JSONArray().apply { l.forEach { put(JSONObject().put("nome", it.nome).put("quantidade", it.quantidade)) } }
+
+    private fun pecasDe(p: JSONArray) =
+        (0 until p.length()).map { Peca(p.getJSONObject(it).getString("nome"), p.getJSONObject(it).getInt("quantidade")) }
 
     private fun osDe(o: JSONObject): OrdemServico {
         val p = o.getJSONArray("pecas")
@@ -333,6 +466,33 @@ class Servidor(context: Context) {
             registradaPorNome = o.optString("registradaPorNome"),
             assinadaEm = o.getLong("assinadaEm"),
             fotos = o.optJSONArray("fotos")?.let { f -> (0 until f.length()).map { f.getString(it) } } ?: emptyList(),
+            serie = o.optString("serie"),
+            telefone = o.optString("telefone"),
+            status = runCatching { StatusOs.valueOf(o.optString("status")) }.getOrDefault(StatusOs.Recebido),
+            historico = o.optJSONArray("historico")?.let { h ->
+                (0 until h.length()).map {
+                    val e = h.getJSONObject(it)
+                    EventoStatus(StatusOs.valueOf(e.getString("status")), e.optString("obs"), e.optString("por"), e.getLong("em"))
+                }
+            } ?: emptyList(),
+            finalizacao = o.optJSONObject("finalizacao")?.let { f ->
+                val c = f.getJSONArray("checklist")
+                Finalizacao(
+                    servicoExecutado = f.getString("servico"),
+                    minutosMaoDeObra = f.getInt("minutos"),
+                    testeVoo = f.getBoolean("testeVoo"),
+                    testeVooObs = f.optString("testeVooObs"),
+                    checklist = (0 until c.length()).map { ItemChecklist(c.getJSONObject(it).getString("nome"), c.getJSONObject(it).getBoolean("ok")) },
+                    pecasExtras = pecasDe(f.getJSONArray("pecasExtras")),
+                    observacao = f.optString("obs"),
+                    tecnicoId = f.getString("tecnicoId"),
+                    tecnicoNome = f.getString("tecnicoNome"),
+                    assinadaEm = f.getLong("assinadaEm"),
+                )
+            },
+            entrega = o.optJSONObject("entrega")?.let { e ->
+                Entrega(e.getString("retiradoPor"), e.getString("assinatura"), e.getLong("em"), e.optString("por"))
+            },
             editadaPorNome = o.optString("editadaPorNome"),
             editadaEm = o.optLong("editadaEm"),
             confirmadaPorNome = o.optString("confirmadaPorNome"),
@@ -394,22 +554,61 @@ class Servidor(context: Context) {
         fun os(n: Int, data: Long, aeronave: String, cliente: String, tipo: TipoManutencao, problema: String, vararg pecas: Peca) =
             OrdemServico(n, data, aeronave, cliente, tipo, problema, pecas.toList(), carlos.id, carlos.nome, carlos.nome, data + 15 * 3_600_000L)
         val fotosExemplo = (1..3).mapNotNull { fotoExemplo(it) }
+        fun hist(o: OrdemServico, vararg passos: Pair<StatusOs, String>) = o.copy(
+            status = passos.last().first,
+            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na oficina", carlos.nome, o.assinadaEm)) +
+                passos.mapIndexed { i, (st, obs) -> EventoStatus(st, obs, carlos.nome, o.assinadaEm + (i + 1) * 86_400_000L) },
+        )
+        fun fin(o: OrdemServico, servico: String, minutos: Int, checklist: Boolean) = Finalizacao(
+            servico, minutos, true, "Voo de 5 min sem vibração", 
+            if (checklist) CHECKLIST_PREVENTIVA.map { ItemChecklist(it, true) } else emptyList(),
+            emptyList(), "", carlos.id, carlos.nome, o.assinadaEm + 2 * 86_400_000L,
+        )
+        val os1 = os(1, dia(2, 8), "DJI Agras T30", "Sítio Santa Luzia", TipoManutencao.Preventiva, "",
+            Peca("Filtro da bomba", 2)).copy(serie = "0TX88A21", telefone = "(16) 99812-3344", fotos = fotosExemplo.take(2))
+        val os2 = os(2, dia(1, 14), "XAG P100", "Agropecuária Rio Verde", TipoManutencao.Corretiva,
+            "Não liga após queda", Peca("Placa ESC", 1), Peca("Braço dianteiro", 1))
+            .copy(serie = "7781XP", telefone = "(34) 99701-2020", fotos = fotosExemplo.drop(2))
+        val os3 = os(3, dia(1, 27), "DJI Agras T40", "Fazenda Boa Vista", TipoManutencao.Preventiva, "",
+            Peca("Hélice 54 pol", 4)).copy(serie = "1581F45", telefone = "(16) 99123-4567")
+        val os4 = os(4, dia(0, 3), "DJI Mavic 3M", "Cooperativa Vale", TipoManutencao.Corretiva,
+            "Gimbal travado", Peca("Gimbal", 1)).copy(serie = "M3M-5521", telefone = "(17) 98888-1212")
         gravarOrdens(
             s,
             listOf(
-                os(1, dia(2, 8), "DJI Agras T30 SN 0TX88", "Sítio Santa Luzia", TipoManutencao.Preventiva, "",
-                    Peca("Filtro da bomba", 2)),
-                os(2, dia(1, 14), "XAG P100 SN 7781", "Agropecuária Rio Verde", TipoManutencao.Corretiva,
-                    "Não liga após queda", Peca("Placa ESC", 1), Peca("Braço dianteiro", 1))
-                    .copy(fotos = fotosExemplo),
-                os(3, dia(1, 27), "DJI Agras T40 SN 1581F45", "Fazenda Boa Vista", TipoManutencao.Preventiva, "",
-                    Peca("Hélice 54 pol", 4)),
-                os(4, dia(0, 3), "DJI Mavic 3M", "Cooperativa Vale", TipoManutencao.Corretiva,
-                    "Gimbal travado", Peca("Gimbal", 1)),
+                hist(os1, StatusOs.EmManutencao to "", StatusOs.Pronto to "Serviço finalizado", StatusOs.Entregue to "Retirado por João (Sítio Santa Luzia)")
+                    .copy(
+                        finalizacao = fin(os1, "Revisão completa de 200 h, troca dos filtros e limpeza dos bicos.", 150, true),
+                        entrega = assinaturaExemplo()?.let { Entrega("João Pereira", it, os1.assinadaEm + 3 * 86_400_000L, carlos.nome) },
+                    ),
+                hist(os2, StatusOs.EmDiagnostico to "Placa ESC queimada e braço trincado",
+                    StatusOs.AguardandoPeca to "Placa ESC encomendada, previsão de 5 dias"),
+                hist(os3, StatusOs.EmManutencao to "", StatusOs.Pronto to "Serviço finalizado")
+                    .copy(finalizacao = fin(os3, "Preventiva completa, troca das 4 hélices.", 90, true)),
+                hist(os4, StatusOs.EmManutencao to "Gimbal novo instalado, falta calibrar"),
             ),
         )
         prefs.edit().putInt(K_ULTIMO + "oficinademo", 4).apply()
     }
+
+    /** Rabisco de assinatura para a OS de exemplo entregue. */
+    private fun assinaturaExemplo(): String? = runCatching {
+        val bmp = android.graphics.Bitmap.createBitmap(600, 200, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(android.graphics.Color.WHITE)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(20, 30, 80); strokeWidth = 5f
+            style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        val path = android.graphics.Path().apply {
+            moveTo(40f, 140f); cubicTo(80f, 20f, 120f, 180f, 160f, 90f); cubicTo(190f, 30f, 220f, 160f, 260f, 110f)
+            cubicTo(300f, 60f, 330f, 150f, 380f, 100f); cubicTo(420f, 60f, 470f, 140f, 560f, 90f)
+        }
+        c.drawPath(path, p)
+        val nome = "assinatura_exemplo.png"
+        Fotos.arquivo(contexto, nome).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        nome
+    }.getOrNull()
 
     /** Imagem simples desenhada pelo app, só para as OS de exemplo terem fotos. */
     private fun fotoExemplo(n: Int): String? = runCatching {

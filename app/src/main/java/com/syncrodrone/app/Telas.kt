@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,13 +52,14 @@ private class ItemMenu(
 // Menus da tela inicial. Para um menu novo: some um item aqui e uma tela no enum Tela.
 private val menus = listOf(
     ItemMenu(Tela.OrdemServico, "Registrar ordem de serviço", "Nova entrada de drone na oficina", Icons.Filled.Add),
-    ItemMenu(Tela.Registros, "Registros", "Ordens de serviço salvas", Icons.AutoMirrored.Filled.List),
+    ItemMenu(Tela.Andamento, "OS em andamento", "Drones na oficina e o que falta", Icons.Filled.Build),
+    ItemMenu(Tela.Registros, "Registros", "Histórico de todas as OS por mês", Icons.AutoMirrored.Filled.List),
     ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaInicio(sessao: Sessao, pendentes: Int, abrir: (Tela) -> Unit) {
+fun TelaInicio(sessao: Sessao, pendentes: Int, abertas: List<OrdemServico>, abrir: (Tela) -> Unit) {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -125,7 +127,12 @@ fun TelaInicio(sessao: Sessao, pendentes: Int, abrir: (Tela) -> Unit) {
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Text(item.descricao, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (item.tela == Tela.Andamento && abertas.isNotEmpty())
+                                    "${abertas.size} na oficina · ${abertas.count { it.status == StatusOs.Pronto }} prontas"
+                                else item.descricao,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
                     }
                 }
