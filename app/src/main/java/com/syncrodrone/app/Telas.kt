@@ -118,7 +118,7 @@ fun TelaInicio(abrir: (Tela) -> Unit) {
 /** Tela com barra de título e botão de voltar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TelaComVoltar(
+fun TelaComVoltar(
     titulo: String,
     voltar: () -> Unit,
     conteudo: @Composable () -> Unit,
@@ -155,8 +155,27 @@ fun TelaEmConstrucao(titulo: String, texto: String, voltar: () -> Unit) {
 }
 
 @Composable
-fun TelaConfiguracoes(email: String, modoTeste: Boolean, voltar: () -> Unit, sair: () -> Unit) {
+fun TelaConfiguracoes(
+    email: String,
+    modoTeste: Boolean,
+    voltar: () -> Unit,
+    abrirTecnicos: () -> Unit,
+    sair: () -> Unit,
+) {
     TelaComVoltar("Configurações", voltar) {
+        Card(
+            onClick = abrirTecnicos,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Técnicos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Cadastro e senhas de assinatura das OS", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Linha("Conta", email)
         Linha("Servidor", if (modoTeste) "Modo de teste (só neste celular)" else "Nuvem (Firebase)")
         val ctx = LocalContext.current

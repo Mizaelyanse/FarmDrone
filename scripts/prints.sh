@@ -31,10 +31,16 @@ print() {
 
 tap() {
   local xy=""
-  for k in 1 2 3 4; do
+  for k in 1 2 3 4 5 6; do
     dump
     xy=$(python3 "$DIR/ui.py" /tmp/ui.xml "$1") && break
-    sleep 2
+    if [ $k -le 2 ]; then
+      sleep 2   # a tela pode estar carregando
+    else
+      # Não está na tela: rola um pouco para baixo e procura de novo
+      adb shell input swipe 540 1700 540 1100 400
+      sleep 1
+    fi
   done
   [ -n "$xy" ] || { echo "nao achei: $1" >&2; return 1; }
   adb shell input tap $xy
@@ -51,6 +57,15 @@ esconde_teclado() {
 digita() {
   esconde_teclado
   tap "texto=$1" && sleep 1 && adb shell input text "$2"
+}
+
+rola_topo() {
+  for k in 1 2 3; do adb shell input swipe 540 900 540 1900 200; done
+  sleep 1
+}
+
+apaga() {
+  for k in $(seq 1 "$1"); do adb shell input keyevent KEYCODE_DEL; done
 }
 
 voltar() {
@@ -90,6 +105,45 @@ sleep 1
 tap "texto=Criar conta"
 sleep 4
 print inicio
+
+# Cadastra um técnico (a senha dele é a assinatura das OS)
+tap "texto=Configurações"; sleep 2
+tap "texto=Técnicos"; sleep 2
+digita "Nome do técnico" "Carlos"
+digita "Senha de assinatura" "1234"
+digita "Repetir senha" "1234"
+esconde_teclado
+tap "texto=Cadastrar"; sleep 2
+rola_topo
+print tecnicos
+voltar
+voltar
+
+# Registra uma ordem de serviço corretiva com duas peças
+tap "texto=Registrar ordem de serviço"; sleep 2
+print os_vazia
+digita "Aeronave" "DJI Agras T40 SN 1581F45"
+digita "Cliente" "Fazenda Boa Vista"
+esconde_teclado
+tap "texto=Corretiva"; sleep 1
+digita "Problema / quadro apresentado" "Vibracao forte no braco 2 durante o voo"
+digita "Peça 1" "Helice"
+esconde_teclado
+for k in 1 2 3; do tap "desc=Mais uma unidade da peça 1"; sleep 0.5; done
+tap "texto=Adicionar peça"; sleep 1
+digita "Peça 2" "Motor M2"
+esconde_teclado
+tap "texto=Carlos"; sleep 1
+print os_preenchida
+tap "texto=Assinar e salvar"; sleep 2
+digita "Senha do técnico" "0000"
+tap "texto=Assinar"; sleep 1
+print assinatura_senha_errada
+apaga 4
+adb shell input text "1234"
+tap "texto=Assinar"; sleep 2
+print os_salva
+tap "texto=Voltar ao início"; sleep 2
 
 tap "texto=Registrar ordem de serviço"; sleep 2
 print ordem_de_servico
