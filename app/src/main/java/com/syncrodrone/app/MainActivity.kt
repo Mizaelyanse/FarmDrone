@@ -105,6 +105,17 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         }
     }
     LaunchedEffect(s.usuarioId, retomadas, tela) { checarAvisos() }
+    // Pedido de avaliação na Play Store: só ADM, na tela inicial, depois de um bom uso
+    LaunchedEffect(s.usuarioId, tela) {
+        if (s.adm && tela == Tela.Inicio) {
+            val activity = context as? android.app.Activity
+            if (activity != null) {
+                runCatching {
+                    Avaliacao.talvezPedir(activity, servidor.ordens(s).count { it.status == StatusOs.Entregue })
+                }
+            }
+        }
+    }
 
     // Notificação tocada: abre a OS nos Registros
     var abrirNosRegistros by remember { mutableStateOf<Int?>(null) }

@@ -83,3 +83,24 @@ class InteligenciaTest {
         assertEquals("oficinasaojoao", normalizar("  Oficina São João "))
     }
 }
+
+class AvaliacaoTest {
+    private val dia = 86_400_000L
+    private val agora = 1_800_000_000_000L
+
+    @org.junit.Test fun `pede depois de 5 OS entregues`() {
+        org.junit.Assert.assertTrue(Avaliacao.devePedir(agora, agora, 0, 5))
+        org.junit.Assert.assertFalse(Avaliacao.devePedir(agora, agora, 0, 4))
+    }
+
+    @org.junit.Test fun `pede depois de 7 dias de uso com uma OS entregue`() {
+        org.junit.Assert.assertTrue(Avaliacao.devePedir(agora, agora - 7 * dia, 0, 1))
+        org.junit.Assert.assertFalse(Avaliacao.devePedir(agora, agora - 7 * dia, 0, 0))
+        org.junit.Assert.assertFalse(Avaliacao.devePedir(agora, agora - 6 * dia, 0, 1))
+    }
+
+    @org.junit.Test fun `nao pede de novo antes de 120 dias`() {
+        org.junit.Assert.assertFalse(Avaliacao.devePedir(agora, agora - 300 * dia, agora - 30 * dia, 50))
+        org.junit.Assert.assertTrue(Avaliacao.devePedir(agora, agora - 300 * dia, agora - 121 * dia, 50))
+    }
+}
