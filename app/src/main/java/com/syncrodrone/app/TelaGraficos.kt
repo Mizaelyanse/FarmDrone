@@ -220,7 +220,7 @@ fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
 
 /** Número de destaque (sem gráfico): um valor e o que ele é. */
 @Composable
-private fun Numero(rotulo: String, valor: String, modifier: Modifier, alerta: Boolean = false) {
+internal fun Numero(rotulo: String, valor: String, modifier: Modifier, alerta: Boolean = false) {
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -238,7 +238,7 @@ private fun Numero(rotulo: String, valor: String, modifier: Modifier, alerta: Bo
 }
 
 @Composable
-private fun CartaoGrafico(titulo: String, subtitulo: String, conteudo: @Composable () -> Unit) {
+internal fun CartaoGrafico(titulo: String, subtitulo: String, conteudo: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -258,7 +258,7 @@ private fun CartaoGrafico(titulo: String, subtitulo: String, conteudo: @Composab
  * ponta arredondada e o valor escrito ao lado (dá para ler sem depender da cor).
  */
 @Composable
-private fun Barras(
+internal fun Barras(
     itens: List<Pair<String, Double>>,
     cor: Color,
     ordenar: Boolean = true,
@@ -359,7 +359,7 @@ private fun OsPorMes(lista: List<OrdemServico>, azul: Color, laranja: Color) {
 }
 
 @Composable
-private fun Legenda(cor: Color, nome: String) {
+internal fun Legenda(cor: Color, nome: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).background(cor, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(6.dp))

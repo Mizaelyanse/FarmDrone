@@ -672,6 +672,7 @@ fun DetalheOs(os: OrdemServico) {
 fun SeloStatus(status: StatusOs) {
     val (fundo, texto) = when (status) {
         StatusOs.Recebido -> Color(0xFFE3E7EE) to Color(0xFF2B3340)
+        StatusOs.AguardandoAutorizacao -> Color(0xFFFFF3C4) to Color(0xFF6B4E00)
         StatusOs.EmDiagnostico -> Color(0xFFE8DEF8) to Color(0xFF4A2D7A)
         StatusOs.AguardandoPeca -> Color(0xFFFFE2C2) to Color(0xFF7A3E00)
         StatusOs.EmManutencao -> Color(0xFFD3E4FF) to Color(0xFF0B3D7A)

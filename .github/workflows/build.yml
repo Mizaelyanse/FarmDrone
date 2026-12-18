@@ -64,7 +64,7 @@ jobs:
       - name: PDF em imagem
         if: always()
         run: |
-          for f in prints/OS-*.pdf; do
+          for f in prints/*.pdf; do
             [ -f "$f" ] || continue
             sudo apt-get install -y -qq poppler-utils > /dev/null
             pdftoppm -png -r 100 -f 1 -l 2 "$f" "prints/zz_pdf_$(basename "$f" .pdf)"
@@ -132,7 +132,7 @@ jobs:
       - name: PDF em imagem
         if: always()
         run: |
-          for f in prints/OS-*.pdf; do
+          for f in prints/*.pdf; do
             [ -f "$f" ] || continue
             sudo apt-get install -y -qq poppler-utils > /dev/null
             pdftoppm -png -r 100 -f 1 -l 2 "$f" "prints/zz_pdf_$(basename "$f" .pdf)"

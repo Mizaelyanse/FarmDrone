@@ -76,11 +76,24 @@ private val IconeGrafico: ImageVector by lazy {
     }.build()
 }
 
+/** Ícone de cifrão/moeda (desenhado aqui). */
+private val IconeFinanceiro: ImageVector by lazy {
+    ImageVector.Builder("financeiro", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black)) {
+            // Cédula: retângulo com um círculo no meio
+            moveTo(2f, 6f); lineTo(22f, 6f); lineTo(22f, 18f); lineTo(2f, 18f); close()
+            moveTo(4f, 8f); lineTo(4f, 16f); lineTo(20f, 16f); lineTo(20f, 8f); close()
+            moveTo(12f, 9f); arcTo(3f, 3f, 0f, true, true, 12f, 15f); arcTo(3f, 3f, 0f, true, true, 12f, 9f); close()
+        }
+    }.build()
+}
+
 private val menus = listOf(
     ItemMenu(Tela.OrdemServico, "Registrar ordem de serviço", "Nova entrada de drone na oficina", Icons.Filled.Add),
     ItemMenu(Tela.Andamento, "OS em andamento", "Drones na oficina e o que falta", Icons.Filled.Build),
     ItemMenu(Tela.Registros, "Registros", "Arquivo de todas as OS por ano e mês", Icons.AutoMirrored.Filled.List),
     ItemMenu(Tela.Graficos, "Gráficos", "Como estão as manutenções (só ADM)", IconeGrafico),
+    ItemMenu(Tela.Financeiro, "Financeiro", "Orçamentos, cobranças e faturamento (plugin)", IconeFinanceiro),
     ItemMenu(Tela.Estoque, "Estoque", "Peças de cada unidade (plugin)", Icons.Filled.ShoppingCart),
     ItemMenu(Tela.Plugins, "Plugins", "Recursos extras da SYNCRONAG", Icons.Filled.Star),
     ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
@@ -171,6 +184,7 @@ fun TelaInicio(
                 when (it.tela) {
                     Tela.Graficos, Tela.Plugins -> sessao.adm
                     Tela.Estoque -> estoqueAtivo
+                    Tela.Financeiro -> estoqueAtivo && sessao.adm
                     else -> true
                 }
             }.forEach { item ->

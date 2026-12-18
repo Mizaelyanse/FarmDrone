@@ -151,6 +151,7 @@ fun TelaRegistros(
             },
             recusar = { servidor.recusarEdicao(sessao, os.numero); recarregar(); aviso = "Edição recusada. A OS continua como estava." },
             transferir = { transferindo = true },
+            financeiro = { CartaoFinanceiroOs(servidor, sessao, os) { msg -> recarregar(); aviso = msg } },
         )
         if (transferindo) {
             DialogoTransferir(servidor.unidades(sessao.empresa), os.unidadeId, cancelar = { transferindo = false }) { u, obs ->
@@ -161,7 +162,11 @@ fun TelaRegistros(
             }
         }
         if (mudandoStatus) {
-            DialogoStatus(os.status, cancelar = { mudandoStatus = false }) { st, obs ->
+            DialogoStatus(
+                os.status,
+                if (os.autorizada) StatusOs.manuais else StatusOs.antesDaAutorizacao,
+                cancelar = { mudandoStatus = false },
+            ) { st, obs ->
                 servidor.mudarStatus(sessao, os.numero, st, obs)
                 recarregar()
                 mudandoStatus = false
@@ -409,7 +414,7 @@ private fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: (
 
 /** Escolher o novo status e dizer o que falta. */
 @Composable
-private fun DialogoStatus(atual: StatusOs, cancelar: () -> Unit, salvar: (StatusOs, String) -> Unit) {
+private fun DialogoStatus(atual: StatusOs, opcoes: List<StatusOs>, cancelar: () -> Unit, salvar: (StatusOs, String) -> Unit) {
     var st by remember { mutableStateOf(atual) }
     var obs by remember { mutableStateOf("") }
     var erro by remember { mutableStateOf<String?>(null) }
@@ -418,7 +423,10 @@ private fun DialogoStatus(atual: StatusOs, cancelar: () -> Unit, salvar: (Status
         title = { Text("Mudar status") },
         text = {
             Column {
-                StatusOs.manuais.forEach { s ->
+                if (opcoes == StatusOs.antesDaAutorizacao) {
+                    Text("Aguardando o cliente aprovar o orçamento: só triagem até lá.", style = MaterialTheme.typography.bodySmall)
+                }
+                opcoes.forEach { s ->
                     Row(
                         Modifier.fillMaxWidth().clickable { st = s }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -492,6 +500,7 @@ private fun DetalheRegistro(
     confirmar: () -> Unit,
     recusar: () -> Unit,
     transferir: () -> Unit,
+    financeiro: @Composable () -> Unit = {},
 ) {
     TelaComVoltar("OS nº %04d".format(os.numero), voltar) {
         aviso?.let {
@@ -528,6 +537,7 @@ private fun DetalheRegistro(
             }
         }
         DetalheOs(os)
+        financeiro()
         if (os.editadaPorNome.isNotBlank()) {
             Item(
                 "Última edição",
@@ -557,7 +567,15 @@ private fun DetalheRegistro(
                     OutlinedButton(onClick = transferir, modifier = Modifier.fillMaxWidth()) { Text("Transferir de unidade") }
                     if (os.status != StatusOs.Pronto) {
                         OutlinedButton(onClick = mudarStatus, modifier = Modifier.fillMaxWidth()) { Text("Mudar status") }
-                        Button(onClick = finalizar, modifier = Modifier.fillMaxWidth()) { Text("Finalizar serviço") }
+                        if (os.autorizada) {
+                            Button(onClick = finalizar, modifier = Modifier.fillMaxWidth()) { Text("Finalizar serviço") }
+                        } else {
+                            Text(
+                                "Na fila: a manutenção começa depois que o cliente aprovar o orçamento.",
+                                color = Color(0xFF6B4E00),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     } else {
                         Button(onClick = entregar, modifier = Modifier.fillMaxWidth()) {
                             Text("Entregar ao cliente (assinatura)")

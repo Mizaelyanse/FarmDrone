@@ -152,6 +152,8 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     var nome by rememberSaveable { mutableStateOf("") }
     var qtd by rememberSaveable { mutableStateOf("") }
     var minimo by rememberSaveable { mutableStateOf("") }
+    var custo by rememberSaveable { mutableStateOf("") }
+    var preco by rememberSaveable { mutableStateOf("") }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
     fun recarregar() { itens = servidor.estoque(sessao.empresa); movs = servidor.movimentos(sessao.empresa) }
@@ -206,7 +208,10 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(i.nome, fontWeight = FontWeight.SemiBold)
-                        Text("mínimo ${i.minimo}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "mínimo ${i.minimo}" + if (sessao.adm) " · custo ${reais(i.custo)} · venda ${reais(i.preco)}" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                     Text(
                         "${i.quantidade} un.",
@@ -220,12 +225,21 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                     if (sessao.adm) {
                         TextButton(onClick = { acao = "ajuste" to i }) { Text("Ajustar") }
                         TextButton(onClick = { acao = "minimo" to i }) { Text("Mínimo") }
+                        TextButton(onClick = { acao = "precos" to i }) { Text("Preços") }
                     }
                 }
             }
             HorizontalDivider()
         }
 
+        if (!sessao.adm) {
+            Text(
+                "Peças novas e preços são cadastrados pelo administrador. Você pode lançar entradas.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            return@TelaComVoltar
+        }
         Titulo("Cadastrar peça nesta unidade")
         OutlinedTextField(nome, { nome = it }, label = { Text("Nome da peça") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -238,15 +252,28 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
             )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedTextField(
+                custo, { custo = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Custo (R$)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                preco, { preco = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Preço de venda (R$)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+            )
+        }
         erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = {
                 aviso = null
                 erro = try {
                     if (minimo.isBlank()) throw ErroServidor("Informe o estoque mínimo.")
-                    servidor.criarItemEstoque(sessao, unidadeId, nome, qtd.toIntOrNull() ?: 0, minimo.toInt())
+                    servidor.criarItemEstoque(
+                        sessao, unidadeId, nome, qtd.toIntOrNull() ?: 0, minimo.toInt(),
+                        lerReais(custo) ?: -1.0, lerReais(preco) ?: 0.0,
+                    )
                     aviso = "${nome.trim()} cadastrada com ${qtd} un."
-                    nome = ""; qtd = ""; minimo = ""
+                    nome = ""; qtd = ""; minimo = ""; custo = ""; preco = ""
                     recarregar()
                     null
                 } catch (e: ErroServidor) {
@@ -259,7 +286,8 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     }
 
     acao?.let { (tipo, item) ->
-        var valor by remember { mutableStateOf(if (tipo == "minimo") item.minimo.toString() else "") }
+        var valor by remember { mutableStateOf(if (tipo == "minimo") item.minimo.toString() else if (tipo == "precos") "%.2f".format(item.custo).replace('.', ',') else "") }
+        var valor2 by remember { mutableStateOf("%.2f".format(item.preco).replace('.', ',')) }
         var obs by remember { mutableStateOf("") }
         var e by remember { mutableStateOf<String?>(null) }
         AlertDialog(
@@ -269,6 +297,7 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                     when (tipo) {
                         "entrada" -> "Entrada: ${item.nome}"
                         "ajuste" -> "Ajustar saldo: ${item.nome}"
+                        "precos" -> "Preços: ${item.nome}"
                         else -> "Estoque mínimo: ${item.nome}"
                     },
                 )
@@ -276,12 +305,17 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             text = {
                 Column {
                     Text("Saldo atual: ${item.quantidade} un.")
-                    OutlinedTextField(
+                    if (tipo == "precos") {
+                        OutlinedTextField(valor, { valor = it }, label = { Text("Custo (R$)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(valor2, { valor2 = it }, label = { Text("Preço de venda (R$)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    } else OutlinedTextField(
                         valor, { valor = it.filter(Char::isDigit).take(5) },
                         label = { Text(if (tipo == "entrada") "Quantidade que entrou" else if (tipo == "ajuste") "Saldo contado" else "Mínimo") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
-                    if (tipo != "minimo") {
+                    if (tipo != "minimo" && tipo != "precos") {
                         OutlinedTextField(
                             obs, { obs = it },
                             label = { Text(if (tipo == "entrada") "Origem (nota, fornecedor)" else "Motivo do ajuste") },
@@ -293,6 +327,11 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     e = try {
+                        if (tipo == "precos") {
+                            servidor.definirPrecos(sessao, item.id, lerReais(valor) ?: -1.0, lerReais(valor2) ?: 0.0)
+                            recarregar(); acao = null
+                            return@TextButton
+                        }
                         val v = valor.toIntOrNull() ?: throw ErroServidor("Informe a quantidade.")
                         when (tipo) {
                             "entrada" -> servidor.entradaEstoque(sessao, item.id, v, obs)

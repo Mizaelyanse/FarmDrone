@@ -52,6 +52,7 @@ enum class TipoManutencao(val rotulo: String) { Preventiva("Preventiva"), Corret
 /** Andamento da OS na oficina. */
 enum class StatusOs(val rotulo: String) {
     Recebido("Recebido"),
+    AguardandoAutorizacao("Aguardando autorização"),
     EmDiagnostico("Em diagnóstico"),
     AguardandoPeca("Aguardando peça"),
     EmManutencao("Em manutenção"),
@@ -63,6 +64,8 @@ enum class StatusOs(val rotulo: String) {
     companion object {
         /** Status que se escolhe à mão (Pronto vem do "Finalizar"; Entregue, da entrega). */
         val manuais = listOf(Recebido, EmDiagnostico, AguardandoPeca, EmManutencao)
+        /** Antes do orçamento aprovado (plugin Estoque e Financeiro): só triagem. */
+        val antesDaAutorizacao = listOf(AguardandoAutorizacao, EmDiagnostico)
     }
 }
 
@@ -138,6 +141,10 @@ data class OrdemServico(
     val alertas: List<String> = emptyList(),
     // Auditoria: como a entrada estava antes de cada edição aplicada (nada é apagado)
     val versoes: List<OrdemServico> = emptyList(),
+    // Financeiro (plugin): sem o plugin, a OS já nasce autorizada
+    val autorizada: Boolean = true,
+    val orcamento: Orcamento? = null,
+    val cobranca: Cobranca? = null,
 ) {
     val pendente get() = proposta != null
 
@@ -149,7 +156,10 @@ data class OrdemServico(
     )
 
     /** Retrato da entrada atual, para guardar no histórico de versões. */
-    fun retrato() = copy(proposta = null, versoes = emptyList(), historico = emptyList(), finalizacao = null, entrega = null)
+    fun retrato() = copy(
+        proposta = null, versoes = emptyList(), historico = emptyList(), finalizacao = null, entrega = null,
+        orcamento = null, cobranca = null,
+    )
 }
 
 /** Aviso para o administrador (vira notificação no celular dele). */
@@ -349,7 +359,10 @@ class Servidor(context: Context) {
         val arr = JSONArray(prefs.getString(K_ESTOQUE + empresa, "[]"))
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            ItemEstoque(o.getString("id"), o.getString("unidade"), o.getString("nome"), o.getInt("qtd"), o.getInt("min"))
+            ItemEstoque(
+                o.getString("id"), o.getString("unidade"), o.getString("nome"), o.getInt("qtd"), o.getInt("min"),
+                o.optDouble("custo", 0.0), o.optDouble("preco", 0.0),
+            )
         }.sortedBy { it.nome.lowercase() }
     }
 
@@ -367,8 +380,10 @@ class Servidor(context: Context) {
     }
 
     /** Peça nova no estoque da unidade, já com a primeira entrada. */
-    fun criarItemEstoque(s: Sessao, unidadeId: String, nome: String, quantidade: Int, minimo: Int) {
+    fun criarItemEstoque(s: Sessao, unidadeId: String, nome: String, quantidade: Int, minimo: Int, custo: Double, preco: Double) {
         exigeEstoque(s)
+        exigeAdm(s)
+        if (custo < 0 || preco <= 0) throw ErroServidor("Informe o custo e o preço de venda da peça.")
         val n = nome.trim()
         if (n.length < 2) throw ErroServidor("Digite o nome da peça.")
         if (unidade(s.empresa, unidadeId) == null) throw ErroServidor("Escolha a unidade.")
@@ -377,7 +392,7 @@ class Servidor(context: Context) {
         val itens = estoque(s.empresa)
         if (itens.any { it.unidadeId == unidadeId && normalizar(it.nome) == normalizar(n) })
             throw ErroServidor("Essa peça já existe no estoque da unidade. Use \"Entrada\" nela.")
-        val item = ItemEstoque(UUID.randomUUID().toString(), unidadeId, n, quantidade, minimo)
+        val item = ItemEstoque(UUID.randomUUID().toString(), unidadeId, n, quantidade, minimo, custo, preco)
         gravarEstoque(s.empresa, itens + item)
         registrarMovimento(s, item, "Entrada", quantidade, quantidade, "Cadastro da peça", 0)
     }
@@ -398,6 +413,13 @@ class Servidor(context: Context) {
         if (motivo.isBlank()) throw ErroServidor("Informe o motivo do ajuste.")
         val item = estoque(s.empresa).firstOrNull { it.id == itemId } ?: throw ErroServidor("Peça não encontrada.")
         mexerEstoque(s, itemId, novoSaldo - item.quantidade, "Ajuste", motivo.trim(), 0)
+    }
+
+    fun definirPrecos(s: Sessao, itemId: String, custo: Double, preco: Double) {
+        exigeEstoque(s)
+        exigeAdm(s)
+        if (custo < 0 || preco <= 0) throw ErroServidor("Informe o custo e o preço de venda.")
+        gravarEstoque(s.empresa, estoque(s.empresa).map { if (it.id == itemId) it.copy(custo = custo, preco = preco) else it })
     }
 
     fun definirMinimo(s: Sessao, itemId: String, minimo: Int) {
@@ -467,13 +489,118 @@ class Servidor(context: Context) {
     private fun gravarEstoque(empresa: String, lista: List<ItemEstoque>) {
         val arr = JSONArray()
         lista.forEach {
-            arr.put(JSONObject().put("id", it.id).put("unidade", it.unidadeId).put("nome", it.nome).put("qtd", it.quantidade).put("min", it.minimo))
+            arr.put(
+                JSONObject().put("id", it.id).put("unidade", it.unidadeId).put("nome", it.nome).put("qtd", it.quantidade)
+                    .put("min", it.minimo).put("custo", it.custo).put("preco", it.preco),
+            )
         }
         prefs.edit().putString(K_ESTOQUE + empresa, arr.toString()).apply()
     }
 
     private fun exigeEstoque(s: Sessao) {
         if (!pluginAtivo(s.empresa, "estoque")) throw ErroServidor("O plugin Estoque não está ativo para esta empresa.")
+    }
+
+    // ---------- Plugin Financeiro (junto com o Estoque) ----------
+
+    fun financeiroAtivo(empresa: String) = pluginAtivo(empresa, PLUGIN_ESTOQUE_FINANCEIRO)
+
+    /** Valor da hora de mão de obra da unidade. */
+    fun valorHora(empresa: String, unidadeId: String): Double =
+        JSONObject(prefs.getString(K_VALOR_HORA + empresa, "{}")).optDouble(unidadeId, 0.0)
+
+    fun definirValorHora(s: Sessao, unidadeId: String, valor: Double) {
+        exigeAdm(s)
+        exigeEstoque(s)
+        if (valor <= 0) throw ErroServidor("Informe o valor da hora.")
+        val o = JSONObject(prefs.getString(K_VALOR_HORA + s.empresa, "{}")).put(unidadeId, valor)
+        prefs.edit().putString(K_VALOR_HORA + s.empresa, o.toString()).apply()
+    }
+
+    /** Peças da OS com o preço atual do estoque da unidade (o orçamento se monta sozinho). */
+    fun precificar(empresa: String, unidadeId: String, pecas: List<Peca>): List<ItemValor> {
+        val itens = estoqueDaUnidade(empresa, unidadeId)
+        return pecas.map { p ->
+            val i = itens.firstOrNull { normalizar(it.nome) == normalizar(p.nome) }
+            ItemValor(p.nome, p.quantidade, i?.preco ?: 0.0, i?.custo ?: 0.0)
+        }
+    }
+
+    fun definirOrcamento(s: Sessao, numero: Int, minutos: Int, desconto: Double) {
+        exigeAdm(s)
+        if (minutos <= 0) throw ErroServidor("Informe as horas estimadas de mão de obra.")
+        if (desconto < 0) throw ErroServidor("Desconto inválido.")
+        atualizar(s, numero) {
+            if (it.orcamento?.aprovado == true) throw ErroServidor("O orçamento já foi aprovado.")
+            it.copy(orcamento = (it.orcamento ?: Orcamento()).copy(minutosEstimados = minutos, desconto = desconto, recusadoEm = 0, recusadoMotivo = ""))
+        }
+    }
+
+    fun marcarOrcamentoEnviado(s: Sessao, numero: Int) {
+        exigeAdm(s)
+        atualizar(s, numero) {
+            it.copy(
+                orcamento = (it.orcamento ?: Orcamento()).copy(enviadoEm = agora()),
+                historico = it.historico + EventoStatus(it.status, "Orçamento enviado ao cliente", s.nome, agora()),
+            )
+        }
+    }
+
+    /** Cliente aprovou: valores congelados e a OS fica autorizada para manutenção. */
+    fun aprovarOrcamento(s: Sessao, numero: Int, nome: String, via: String) {
+        exigeAdm(s)
+        if (nome.isBlank()) throw ErroServidor("Informe quem aprovou.")
+        if (via.isBlank()) throw ErroServidor("Informe por onde o cliente aprovou.")
+        atualizar(s, numero) {
+            val orc = it.orcamento ?: throw ErroServidor("Monte o orçamento antes.")
+            if (orc.minutosEstimados <= 0) throw ErroServidor("Informe as horas estimadas antes de aprovar.")
+            it.copy(
+                autorizada = true,
+                status = StatusOs.EmManutencao,
+                orcamento = orc.copy(
+                    aprovadoPor = nome.trim(), aprovadoVia = via, aprovadoEm = agora(), registradoPor = s.nome,
+                    itensAprovados = precificar(s.empresa, it.unidadeId, it.pecas),
+                    valorHoraAprovado = valorHora(s.empresa, it.unidadeId),
+                    recusadoEm = 0, recusadoMotivo = "",
+                ),
+                historico = it.historico + EventoStatus(
+                    StatusOs.EmManutencao, "Orçamento aprovado por ${nome.trim()} ($via). Manutenção autorizada.", s.nome, agora(),
+                ),
+            )
+        }
+    }
+
+    fun recusarOrcamento(s: Sessao, numero: Int, motivo: String) {
+        exigeAdm(s)
+        if (motivo.isBlank()) throw ErroServidor("Informe o motivo da recusa.")
+        atualizar(s, numero) {
+            it.copy(
+                orcamento = (it.orcamento ?: Orcamento()).copy(recusadoMotivo = motivo.trim(), recusadoEm = agora()),
+                historico = it.historico + EventoStatus(it.status, "Orçamento recusado: ${motivo.trim()}", s.nome, agora()),
+            )
+        }
+    }
+
+    /** ADM lança um pagamento (pode ser parcial). */
+    fun registrarPagamento(s: Sessao, numero: Int, valor: Double, forma: FormaPagamento, obs: String) {
+        exigeAdm(s)
+        if (valor <= 0) throw ErroServidor("Informe o valor recebido.")
+        atualizar(s, numero) {
+            val c = it.cobranca ?: throw ErroServidor("A cobrança aparece quando o serviço é finalizado.")
+            if (valor > c.saldo + 0.005) throw ErroServidor("Valor maior que o saldo (${reais(c.saldo)}).")
+            it.copy(cobranca = c.copy(pagamentos = c.pagamentos + Pagamento(valor, forma, agora(), s.nome, obs.trim())))
+        }
+    }
+
+    /** Congela os valores reais ao finalizar (preço do orçamento aprovado quando houver). */
+    private fun montarCobranca(s: Sessao, os: OrdemServico, f: Finalizacao): Cobranca {
+        val aprovados = os.orcamento?.itensAprovados ?: emptyList()
+        val atuais = precificar(s.empresa, os.unidadeId, os.pecas + f.pecasExtras)
+        val itens = atuais.map { a ->
+            aprovados.firstOrNull { normalizar(it.nome) == normalizar(a.nome) }?.let { a.copy(preco = it.preco, custo = it.custo) } ?: a
+        }
+        val hora = os.orcamento?.valorHoraAprovado?.takeIf { it > 0 } ?: valorHora(s.empresa, os.unidadeId)
+        return Cobranca(itens, hora, f.minutosMaoDeObra, os.orcamento?.desconto ?: 0.0)
     }
 
     // ---------- Unidades ----------
@@ -582,12 +709,17 @@ class Servidor(context: Context) {
         conferirPecas(s, unidade.id, os.pecas)
         val todas = ordens(s)
         val alertas = Inteligencia.analisar(os.serie, os.aeronave, os.categoria, os.pecas, todas)
+        val comFinanceiro = financeiroAtivo(s.empresa)
         val nova = os.copy(
-            numero = numero, registradaPorNome = s.nome, status = StatusOs.Recebido,
+            numero = numero, registradaPorNome = s.nome,
+            status = if (comFinanceiro) StatusOs.AguardandoAutorizacao else StatusOs.Recebido,
+            autorizada = !comFinanceiro,
+            orcamento = if (comFinanceiro) Orcamento() else null,
             unidadeNome = unidade.nome,
             retorno = alertas.any { it.titulo == "Retorno" },
             alertas = alertas.map { it.resumo() },
-            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na unidade ${unidade.nome}", s.nome, os.assinadaEm)),
+            historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na unidade ${unidade.nome}", s.nome, os.assinadaEm)) +
+                if (comFinanceiro) listOf(EventoStatus(StatusOs.AguardandoAutorizacao, "Na fila: aguardando o cliente aprovar o orçamento", s.nome, os.assinadaEm)) else emptyList(),
         )
         gravarOrdens(s, todas + nova)
         prefs.edit().putInt(K_ULTIMO + s.empresa, numero).apply()
@@ -659,6 +791,8 @@ class Servidor(context: Context) {
         atualizar(s, numero) {
             if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
             if (obs.isBlank()) throw ErroServidor("Informe a observação do andamento.")
+            if (!it.autorizada && status !in StatusOs.antesDaAutorizacao)
+                throw ErroServidor("A OS aguarda a aprovação do orçamento. Até lá só triagem/diagnóstico.")
             it.copy(status = status, historico = it.historico + EventoStatus(status, obs.trim(), s.nome, agora()))
         }
         val os = ordens(s).first { it.numero == numero }
@@ -671,12 +805,14 @@ class Servidor(context: Context) {
     /** Fecha o serviço (já assinado pelo mecânico): a OS fica Pronta para entrega. */
     fun finalizar(s: Sessao, numero: Int, f: Finalizacao) {
         val antes = ordens(s).firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+        if (!antes.autorizada) throw ErroServidor("A OS ainda aguarda a aprovação do orçamento pelo cliente.")
         conferirPecas(s, antes.unidadeId, f.pecasExtras)
         atualizar(s, numero) {
             if (it.status == StatusOs.Entregue) throw ErroServidor("Essa OS já foi entregue.")
             it.copy(
                 status = StatusOs.Pronto,
                 finalizacao = f,
+                cobranca = if (financeiroAtivo(s.empresa)) montarCobranca(s, it, f) else it.cobranca,
                 historico = it.historico + EventoStatus(StatusOs.Pronto, "Serviço finalizado", s.nome, agora()),
             )
         }
@@ -808,6 +944,9 @@ class Servidor(context: Context) {
             .put("retorno", os.retorno)
             .put("alertas", JSONArray(os.alertas))
             .put("versoes", JSONArray().apply { os.versoes.forEach { put(jsonDe(it)) } })
+            .put("autorizada", os.autorizada)
+            .put("orcamento", os.orcamento?.let { orcamentoJson(it) } ?: JSONObject.NULL)
+            .put("cobranca", os.cobranca?.let { cobrancaJson(it) } ?: JSONObject.NULL)
             .put("telefone", os.telefone)
             .put("status", os.status.name)
             .put("historico", JSONArray().apply {
@@ -834,6 +973,46 @@ class Servidor(context: Context) {
             .put("proposta", os.proposta?.let { jsonDe(it) } ?: JSONObject.NULL)
             .put("propostaPorNome", os.propostaPorNome)
             .put("propostaEm", os.propostaEm)
+    }
+
+    private fun itensJson(l: List<ItemValor>) = JSONArray().apply {
+        l.forEach { put(JSONObject().put("nome", it.nome).put("qtd", it.quantidade).put("preco", it.preco).put("custo", it.custo)) }
+    }
+
+    private fun itensDe(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map {
+        val o = a.getJSONObject(it)
+        ItemValor(o.getString("nome"), o.getInt("qtd"), o.getDouble("preco"), o.optDouble("custo", 0.0))
+    }
+
+    private fun orcamentoJson(o: Orcamento) = JSONObject()
+        .put("min", o.minutosEstimados).put("desconto", o.desconto).put("enviadoEm", o.enviadoEm)
+        .put("aprovadoPor", o.aprovadoPor).put("aprovadoVia", o.aprovadoVia).put("aprovadoEm", o.aprovadoEm)
+        .put("registradoPor", o.registradoPor).put("itens", itensJson(o.itensAprovados)).put("hora", o.valorHoraAprovado)
+        .put("recusadoMotivo", o.recusadoMotivo).put("recusadoEm", o.recusadoEm)
+
+    private fun orcamentoDe(o: JSONObject) = Orcamento(
+        o.optInt("min"), o.optDouble("desconto", 0.0), o.optLong("enviadoEm"),
+        o.optString("aprovadoPor"), o.optString("aprovadoVia"), o.optLong("aprovadoEm"), o.optString("registradoPor"),
+        itensDe(o.optJSONArray("itens")), o.optDouble("hora", 0.0), o.optString("recusadoMotivo"), o.optLong("recusadoEm"),
+    )
+
+    private fun cobrancaJson(c: Cobranca) = JSONObject()
+        .put("itens", itensJson(c.itens)).put("hora", c.valorHora).put("min", c.minutos).put("desconto", c.desconto)
+        .put("pagamentos", JSONArray().apply {
+            c.pagamentos.forEach {
+                put(JSONObject().put("valor", it.valor).put("forma", it.forma.name).put("em", it.em).put("por", it.porNome).put("obs", it.obs))
+            }
+        })
+
+    private fun cobrancaDe(o: JSONObject): Cobranca {
+        val p = o.optJSONArray("pagamentos")
+        return Cobranca(
+            itensDe(o.optJSONArray("itens")), o.optDouble("hora", 0.0), o.optInt("min"), o.optDouble("desconto", 0.0),
+            if (p == null) emptyList() else (0 until p.length()).map {
+                val x = p.getJSONObject(it)
+                Pagamento(x.getDouble("valor"), FormaPagamento.valueOf(x.getString("forma")), x.getLong("em"), x.optString("por"), x.optString("obs"))
+            },
+        )
     }
 
     private fun pecasJson(l: List<Peca>) =
@@ -866,6 +1045,9 @@ class Servidor(context: Context) {
             retorno = o.optBoolean("retorno"),
             alertas = o.optJSONArray("alertas")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             versoes = o.optJSONArray("versoes")?.let { v -> (0 until v.length()).map { osDe(v.getJSONObject(it)) } } ?: emptyList(),
+            autorizada = o.optBoolean("autorizada", true),
+            orcamento = o.optJSONObject("orcamento")?.let { orcamentoDe(it) },
+            cobranca = o.optJSONObject("cobranca")?.let { cobrancaDe(it) },
             telefone = o.optString("telefone"),
             status = runCatching { StatusOs.valueOf(o.optString("status")) }.getOrDefault(StatusOs.Recebido),
             historico = o.optJSONArray("historico")?.let { h ->
@@ -1181,7 +1363,8 @@ class Servidor(context: Context) {
         const val K_UNIDADES = "unidades:"
         const val K_ATRASOS = "atrasos_avisados:"
         const val K_PLUGINS = "plugins:"
-        const val VERSAO_DADOS = 4
+        const val VERSAO_DADOS = 5
+        const val K_VALOR_HORA = "valor_hora:"
         const val K_PEDIDOS = "pedidos_plugins"
         const val K_ESTOQUE = "estoque:"
         const val K_MOVIMENTOS = "movimentos:"
