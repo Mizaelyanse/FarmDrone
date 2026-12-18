@@ -40,16 +40,17 @@ tap() {
   adb shell input tap $xy
 }
 
-digita() {
-  tap "texto=$1" && sleep 1 && adb shell input text "$2"
-}
-
 # Fecha o teclado só se ele estiver aberto (senão o "voltar" sairia da tela)
 esconde_teclado() {
   if adb shell dumpsys input_method | grep -q "mInputShown=true"; then
     adb shell input keyevent KEYCODE_BACK
     sleep 1
   fi
+}
+
+digita() {
+  esconde_teclado
+  tap "texto=$1" && sleep 1 && adb shell input text "$2"
 }
 
 voltar() {
