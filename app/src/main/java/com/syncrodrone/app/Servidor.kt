@@ -58,7 +58,8 @@ fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: Strin
     val empresa = empresa(normalizar(empresaDigitada))
         ?: throw ErroServidor("Empresa não encontrada.")
     val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) }
-    if (u == null || !confere(u, senha)) throw ErroServidor("Usuário ou senha incorretos.")
+        ?: throw ErroServidor("Usuário ou senha incorretos.")
+    verificarSenha(empresa.codigo, u.id, senha)?.let { throw ErroServidor(it) }
     if (!empresa.ativa) throw ErroServidor("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.")
     if (!u.ativo) throw ErroServidor("Usuário bloqueado. Fale com o administrador da empresa.")
     dados.gravar(S_EMPRESA to empresa.codigo, S_USUARIO to u.id)

@@ -168,6 +168,9 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 voltar = voltar,
                 abrirEquipe = { ir(Tela.Equipe) },
                 trocarLogo = { servidor.definirLogo(context, s, it) },
+                trocarSenha = { atual, nova, repetir ->
+                    try { servidor.trocarMinhaSenha(s, atual, nova, repetir); null } catch (e: ErroServidor) { e.message }
+                },
                 sair = {
                     servidor.sair()
                     // Nada do que foi digitado (buscas, formulários) passa para o próximo login

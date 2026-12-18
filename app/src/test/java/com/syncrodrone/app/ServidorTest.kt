@@ -168,3 +168,56 @@ class ServidorTest {
         assertNull(c.servidor.sessaoAtual())
     }
 }
+
+/** Limite de tentativas de senha e troca de senha. */
+class SenhaTest {
+    @Test fun `4 erros esperam 1 minuto, mais 2 travam, e so o ADM destrava`() {
+        val c = Cenario()
+        repeat(3) { assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "errada") } }
+        val quarta = assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "errada") }
+        assertTrue(quarta.message!!.contains("aguarde 1 minuto"))
+        // Durante a espera, nem a senha certa entra
+        assertTrue(assertThrows(ErroServidor::class.java) { c.tec }.message!!.contains("Aguarde"))
+        // Passou o minuto (simulado): mais 2 erros travam
+        val t = c.servidor.usuarios("oficinaa").first { it.login == "tec" }
+        c.servidor.salvarUsuarios("oficinaa", c.servidor.usuarios("oficinaa").map { if (it.id == t.id) it.copy(esperaAte = 0) else it })
+        assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "errada") }
+        val ultima = assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "errada") }
+        assertTrue(ultima.message!!.contains("travado"))
+        assertTrue(assertThrows(ErroServidor::class.java) { c.tec }.message!!.contains("travado"))
+        assertTrue(c.servidor.avisos("oficinaa").any { it.titulo.startsWith("Usuário travado") })
+        // Técnico não destrava; ADM destrava
+        assertThrows(ErroServidor::class.java) { c.servidor.destravar(c.admB, t.id) }
+        c.servidor.destravar(c.adm, t.id)
+        assertEquals(Papel.TECNICO, c.tec.papel)
+    }
+
+    @Test fun `assinatura conta as mesmas tentativas`() {
+        val c = Cenario()
+        val adm = c.adm
+        val t = c.servidor.usuarios("oficinaa").first { it.login == "tec" }
+        repeat(3) { assertEquals("Senha incorreta.", c.servidor.assinar(adm, t.id, "x")) }
+        assertTrue(c.servidor.assinar(adm, t.id, "x")!!.contains("aguarde"))
+        assertNotNull(c.servidor.assinar(adm, t.id, "tec123")) // ainda na espera
+    }
+
+    @Test fun `ADM travado so o suporte destrava`() {
+        val c = Cenario()
+        val a = c.servidor.usuarios("oficinaa").first { it.login == "admin" }
+        c.servidor.salvarUsuarios("oficinaa", c.servidor.usuarios("oficinaa").map { if (it.id == a.id) it.copy(travado = true) else it })
+        assertThrows(ErroServidor::class.java) { c.adm }
+        assertEquals(listOf(a.id), c.servidor.admsTravados().map { it.id })
+        c.servidor.destravarAdm(c.suporte, "oficinaa", a.id)
+        assertEquals(Papel.ADM, c.adm.papel)
+    }
+
+    @Test fun `trocar a propria senha exige a atual`() {
+        val c = Cenario()
+        val s = c.tec
+        assertThrows(ErroServidor::class.java) { c.servidor.trocarMinhaSenha(s, "errada", "nova123", "nova123") }
+        assertThrows(ErroServidor::class.java) { c.servidor.trocarMinhaSenha(s, "tec123", "nova123", "outra12") }
+        c.servidor.trocarMinhaSenha(s, "tec123", "nova123", "nova123")
+        assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "tec123") }
+        assertEquals(Papel.TECNICO, c.servidor.entrar("Oficina A", "tec", "nova123").papel)
+    }
+}

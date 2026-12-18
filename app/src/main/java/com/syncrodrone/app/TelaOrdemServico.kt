@@ -352,7 +352,7 @@ fun TelaOrdemServico(
     if (assinando && tecnico != null) {
         Assinatura(
             tecnico = tecnico,
-            confere = { servidor.confereAssinatura(sessao, tecnico.id, it) },
+            confere = { servidor.assinar(sessao, tecnico.id, it) },
             cancelar = { assinando = false },
             assinado = {
                 assinando = false

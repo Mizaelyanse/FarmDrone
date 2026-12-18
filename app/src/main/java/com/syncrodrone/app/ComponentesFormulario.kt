@@ -138,12 +138,13 @@ fun LinhaPeca(
 @Composable
 fun Assinatura(
     tecnico: Usuario,
-    confere: (String) -> Boolean,
+    /** Confere a senha: null = ok; senão, a mensagem (senha errada, aguarde, travado). */
+    confere: (String) -> String?,
     cancelar: () -> Unit,
     assinado: () -> Unit,
 ) {
     var senha by remember { mutableStateOf("") }
-    var errada by remember { mutableStateOf(false) }
+    var erro by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = cancelar,
         title = { Text("Assinatura de ${tecnico.nome}") },
@@ -153,18 +154,18 @@ fun Assinatura(
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = senha,
-                    onValueChange = { senha = it; errada = false },
+                    onValueChange = { senha = it; erro = null },
                     label = { Text("Senha de ${tecnico.nome.substringBefore(' ')}") },
                     singleLine = true,
-                    isError = errada,
-                    supportingText = { if (errada) Text("Senha incorreta.") },
+                    isError = erro != null,
+                    supportingText = { erro?.let { Text(it) } },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (confere(senha)) assinado() else errada = true }) { Text("Assinar") }
+            TextButton(onClick = { erro = confere(senha); if (erro == null) assinado() }) { Text("Assinar") }
         },
         dismissButton = { TextButton(onClick = cancelar) { Text("Cancelar") } },
     )

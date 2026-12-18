@@ -18,6 +18,7 @@ fun Servidor.usuarios(empresa: String): List<Usuario> {
             o.getString("id"), empresa, o.getString("login"), o.getString("nome"),
             Papel.valueOf(o.getString("papel")), o.getBoolean("ativo"),
             o.getString("sal"), o.getString("hash"), o.optString("unidade"),
+            o.optInt("falhas"), o.optLong("esperaAte"), o.optBoolean("travado"),
         )
     }.sortedBy { it.nome.lowercase() }
 }
@@ -52,7 +53,7 @@ fun Servidor.editarTecnico(s: Sessao, id: String, nome: String, login: String, n
     if (novaSenha.isNotEmpty()) {
         validaSenha(novaSenha)
         val (sal, hash) = gerarHash(novaSenha)
-        novo = novo.copy(sal = sal, hash = hash)
+        novo = novo.copy(sal = sal, hash = hash, falhas = 0, esperaAte = 0, travado = false)
     }
     salvarUsuarios(s.empresa, lista.map { if (it.id == id) novo else it })
 }
@@ -95,9 +96,85 @@ internal fun Servidor.gravarUnidades(empresa: String, lista: List<Unidade>) {
 }
 
 /** Assinatura: a senha de login daquela pessoa. */
-fun Servidor.confereAssinatura(s: Sessao, usuarioId: String, senha: String): Boolean {
-    val u = usuarios(s.empresa).firstOrNull { it.id == usuarioId && it.ativo } ?: return false
-    return confere(u, senha)
+/** Assinatura com a senha de login. Devolve null se ok, ou a mensagem do erro (senha errada, espera, travado). */
+fun Servidor.assinar(s: Sessao, usuarioId: String, senha: String): String? {
+    if (usuarios(s.empresa).none { it.id == usuarioId && it.ativo }) return "Técnico não encontrado ou bloqueado."
+    return verificarSenha(s.empresa, usuarioId, senha)
+}
+
+/*
+ * Limite de tentativas (vale para login e assinatura, que usam a mesma senha):
+ * 4 erros -> espera de 1 minuto; mais 2 erros -> travado até o ADM destravar
+ * (se for o ADM, quem destrava é o suporte SYNCRONAG).
+ */
+const val TENTATIVAS_ANTES_DA_ESPERA = 4
+const val TENTATIVAS_DEPOIS_DA_ESPERA = 2
+const val ESPERA_MS = 60_000L
+
+/** Confere a senha contando as tentativas. Devolve null se ok, ou a mensagem para mostrar. */
+fun Servidor.verificarSenha(empresa: String, usuarioId: String, senha: String): String? {
+    val lista = usuarios(empresa)
+    val u = lista.firstOrNull { it.id == usuarioId } ?: return "Usuário não encontrado."
+    val agora = agora()
+    if (u.travado) return mensagemTravado(u)
+    if (agora < u.esperaAte) return "Muitas tentativas. Aguarde ${((u.esperaAte - agora) / 1000) + 1} segundos."
+    if (confere(u, senha)) {
+        if (u.falhas > 0 || u.esperaAte > 0) salvarUsuarios(empresa, lista.map { if (it.id == u.id) it.copy(falhas = 0, esperaAte = 0) else it })
+        return null
+    }
+    val falhas = u.falhas + 1
+    val novo = when {
+        falhas >= TENTATIVAS_ANTES_DA_ESPERA + TENTATIVAS_DEPOIS_DA_ESPERA -> u.copy(falhas = falhas, travado = true, esperaAte = 0)
+        falhas == TENTATIVAS_ANTES_DA_ESPERA -> u.copy(falhas = falhas, esperaAte = agora + ESPERA_MS)
+        else -> u.copy(falhas = falhas)
+    }
+    salvarUsuarios(empresa, lista.map { if (it.id == u.id) novo else it })
+    return when {
+        novo.travado -> {
+            val titulo = "Usuário travado: ${u.nome}"
+            val texto = "Errou a senha ${falhas} vezes. " + if (u.papel == Papel.ADM) "Quem destrava é o suporte SYNCRONAG." else "Destrave em Técnicos e unidades."
+            novoAviso(empresa, 0, titulo, texto)
+            if (u.papel == Papel.ADM) novoAviso(EMPRESA_SUPORTE, 0, titulo, "Empresa $empresa. $texto")
+            mensagemTravado(novo)
+        }
+        novo.esperaAte > agora -> "Senha incorreta. Muitas tentativas: aguarde 1 minuto."
+        falhas > TENTATIVAS_ANTES_DA_ESPERA ->
+            "Senha incorreta. Mais ${TENTATIVAS_ANTES_DA_ESPERA + TENTATIVAS_DEPOIS_DA_ESPERA - falhas} tentativa(s) antes de travar."
+        else -> "Senha incorreta."
+    }
+}
+
+private fun mensagemTravado(u: Usuario) =
+    "Usuário travado por excesso de tentativas. " +
+        if (u.papel == Papel.ADM) "Fale com o suporte SYNCRONAG." else "Peça ao administrador para destravar."
+
+/** ADM destrava um técnico da empresa. */
+fun Servidor.destravar(s: Sessao, usuarioId: String) {
+    exigeAdm(s)
+    val lista = usuarios(s.empresa)
+    val u = lista.firstOrNull { it.id == usuarioId } ?: throw ErroServidor("Usuário não encontrado.")
+    if (u.papel == Papel.ADM) throw ErroServidor("Administrador travado só o suporte SYNCRONAG destrava.")
+    salvarUsuarios(s.empresa, lista.map { if (it.id == usuarioId) it.copy(falhas = 0, esperaAte = 0, travado = false) else it })
+}
+
+/** Suporte: administradores travados de todas as empresas. */
+fun Servidor.admsTravados(): List<Usuario> =
+    JSONObject(dados.texto(K_EMPRESAS) ?: "{}").keys().asSequence().toList()
+        .flatMap { usuarios(it) }.filter { it.papel == Papel.ADM && it.travado }
+
+fun Servidor.destravarAdm(s: Sessao, empresa: String, usuarioId: String) {
+    if (!s.suporte) throw ErroServidor("Só o suporte SYNCRONAG destrava administradores.")
+    salvarUsuarios(empresa, usuarios(empresa).map { if (it.id == usuarioId) it.copy(falhas = 0, esperaAte = 0, travado = false) else it })
+}
+
+/** Qualquer pessoa troca a própria senha, confirmando a atual. */
+fun Servidor.trocarMinhaSenha(s: Sessao, atual: String, nova: String, repetir: String) {
+    verificarSenha(s.empresa, s.usuarioId, atual)?.let { throw ErroServidor(if (it == "Senha incorreta.") "Senha atual incorreta." else it) }
+    if (nova != repetir) throw ErroServidor("A nova senha e a repetição não são iguais.")
+    if (nova == atual) throw ErroServidor("A nova senha precisa ser diferente da atual.")
+    validaSenha(nova)
+    val (sal, hash) = gerarHash(nova)
+    salvarUsuarios(s.empresa, usuarios(s.empresa).map { if (it.id == s.usuarioId) it.copy(sal = sal, hash = hash) else it })
 }
 
 internal fun Servidor.validaUsuario(lista: List<Usuario>, id: String?, nome: String, login: String) {
@@ -118,7 +195,8 @@ internal fun Servidor.salvarUsuarios(empresa: String, lista: List<Usuario>) {
         arr.put(
             JSONObject().put("id", it.id).put("login", it.login).put("nome", it.nome)
                 .put("papel", it.papel.name).put("ativo", it.ativo)
-                .put("sal", it.sal).put("hash", it.hash).put("unidade", it.unidadeId),
+                .put("sal", it.sal).put("hash", it.hash).put("unidade", it.unidadeId)
+                .put("falhas", it.falhas).put("esperaAte", it.esperaAte).put("travado", it.travado),
         )
     }
     dados.gravar(K_USUARIOS + empresa to arr.toString())

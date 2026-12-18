@@ -51,5 +51,17 @@ Os dados ficam só no celular. Contas de exemplo (aparecem como botões no login
 | SYNCRONAG | suporte | syncro123 | Suporte (aprova plugins) |
 
 ## APK de teste e prints
-A cada push, o GitHub Actions roda os testes, compila o APK (aba **Actions** → execução → `syncronag-apk`)
-e abre o app num emulador para tirar prints: fluxo principal no ramo **prints** e plugins no ramo **prints-plugins**.
+A cada push, o GitHub Actions roda os testes e gera dois APKs (aba **Actions** → execução):
+- `syncronag-apk`: APK de teste (com as contas de exemplo no login);
+- `syncronag-apk-loja`: versão da loja, com R8 (código encolhido e embaralhado), sem contas de exemplo.
+
+Os prints no emulador rodam **só quando pedidos** (para economizar minutos do Actions): botão
+**Run workflow** na aba Actions, ou `[prints]` na mensagem do commit. Fluxo principal no ramo **prints**;
+plugins (usando a versão da loja) no ramo **prints-plugins**.
+
+## Segurança
+- Senhas guardadas só como hash (PBKDF2 com sal); a senha também é a assinatura nas OS.
+- Limite de tentativas (login e assinatura): 4 erros → espera de 1 minuto; mais 2 erros → travado até
+  o ADM destravar (ADM travado: o suporte SYNCRONAG destrava). Cada um troca a própria senha confirmando a atual.
+- Permissões conferidas nas regras (não só nas telas) e cobertas pelos testes.
+- Na versão real, a segurança passa para o servidor (Firebase: regras, Auth com 2 etapas, App Check).

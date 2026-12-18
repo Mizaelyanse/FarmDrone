@@ -29,12 +29,18 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: encolhe e embaralha o código da versão da loja (grátis, do próprio Android)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Sem a chave da loja (secrets do GitHub), assina com a de teste para poder instalar e testar
+            signingConfig = signingConfigs.findByName("loja") ?: signingConfigs.getByName("debug")
         }
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true // BuildConfig.DEBUG: contas de teste só aparecem no APK de teste
     }
 
     testOptions {

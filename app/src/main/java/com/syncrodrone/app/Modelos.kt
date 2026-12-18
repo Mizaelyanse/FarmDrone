@@ -26,6 +26,10 @@ data class Usuario(
     val sal: String,
     val hash: String,
     val unidadeId: String = "", // técnico: a unidade onde trabalha; ADM: vazio (vê todas)
+    // Proteção contra chute de senha (login e assinatura)
+    val falhas: Int = 0,
+    val esperaAte: Long = 0,
+    val travado: Boolean = false, // errou demais: só o ADM (ou o suporte, se for ADM) destrava
 )
 
 /** Quem está usando o app agora. */

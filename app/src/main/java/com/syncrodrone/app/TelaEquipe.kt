@@ -120,13 +120,18 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                     val onde = if (u.papel == Papel.ADM) "todas as unidades"
                     else unidades.firstOrNull { it.id == u.unidadeId }?.nome ?: "sem unidade"
                     Text(
-                        "usuário: ${u.login} · ${u.papel.rotulo} · $onde" + if (u.ativo) "" else " · BLOQUEADO",
+                        "usuário: ${u.login} · ${u.papel.rotulo} · $onde" + (if (u.ativo) "" else " · BLOQUEADO") +
+                            if (u.travado) " · TRAVADO (senha)" else "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (u.ativo) MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (u.ativo && !u.travado) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.error,
                     )
                 }
-                if (u.papel == Papel.TECNICO) Text("Alterar", color = MaterialTheme.colorScheme.primary)
+                if (u.papel == Papel.TECNICO && u.travado) {
+                    TextButton(onClick = {
+                        aviso = try { servidor.destravar(sessao, u.id); recarregar(); "${u.nome} destravado." } catch (e: ErroServidor) { e.message }
+                    }) { Text("Destravar") }
+                } else if (u.papel == Papel.TECNICO) Text("Alterar", color = MaterialTheme.colorScheme.primary)
             }
             HorizontalDivider()
         }

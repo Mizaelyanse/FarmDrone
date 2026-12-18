@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +111,15 @@ fun TelaSuporte(servidor: Servidor, sessao: Sessao, sair: () -> Unit) {
                         }) { Text("Recusar") }
                     }
                 }
+            }
+        }
+        Titulo("Administradores travados")
+        var travados by remember { mutableStateOf(servidor.admsTravados()) }
+        if (travados.isEmpty()) Text("Nenhum administrador travado.")
+        travados.forEach { u ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${u.nome} · empresa ${u.empresa}", modifier = Modifier.weight(1f))
+                TextButton(onClick = { servidor.destravarAdm(sessao, u.empresa, u.id); travados = servidor.admsTravados() }) { Text("Destravar") }
             }
         }
         Titulo("Respondidos")

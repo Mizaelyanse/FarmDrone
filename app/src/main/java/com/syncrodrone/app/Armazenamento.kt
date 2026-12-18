@@ -67,3 +67,5 @@ internal const val K_MOVIMENTOS = "movimentos:"
 internal const val K_VALOR_HORA = "valor_hora:"
 internal const val S_EMPRESA = "sessao_empresa"
 internal const val S_USUARIO = "sessao_usuario"
+/** Código da empresa do suporte SYNCRONAG (recebe avisos de ADM travado). */
+internal const val EMPRESA_SUPORTE = "syncronag"

@@ -1,5 +1,11 @@
 package com.syncrodrone.app
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -265,8 +271,12 @@ fun TelaConfiguracoes(
     voltar: () -> Unit,
     abrirEquipe: () -> Unit,
     trocarLogo: (android.net.Uri) -> Boolean,
+    /** Troca a própria senha (atual, nova, repetir): null = ok; senão, a mensagem de erro. */
+    trocarSenha: (String, String, String) -> String?,
     sair: () -> Unit,
 ) {
+    var trocandoSenha by remember { mutableStateOf(false) }
+    var avisoSenha by remember { mutableStateOf<String?>(null) }
     var versaoLogo by remember { mutableIntStateOf(0) }
     var avisoLogo by remember { mutableStateOf<String?>(null) }
     val escolherLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -317,9 +327,49 @@ fun TelaConfiguracoes(
         val versao = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "-"
         Linha("Versão", versao)
         Spacer(Modifier.height(24.dp))
+        avisoSenha?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        OutlinedButton(onClick = { trocandoSenha = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Text("Trocar minha senha")
+        }
         OutlinedButton(onClick = sair, modifier = Modifier.fillMaxWidth()) {
             Text("Sair da conta")
         }
+    }
+    if (trocandoSenha) {
+        var atual by remember { mutableStateOf("") }
+        var nova by remember { mutableStateOf("") }
+        var repetir by remember { mutableStateOf("") }
+        var erro by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { trocandoSenha = false },
+            title = { Text("Trocar minha senha") },
+            text = {
+                Column {
+                    Text("A senha também é a sua assinatura nas ordens de serviço.", style = MaterialTheme.typography.bodySmall)
+                    listOf(
+                        Triple("Senha atual", atual) { v: String -> atual = v },
+                        Triple("Nova senha", nova) { v: String -> nova = v },
+                        Triple("Repetir nova senha", repetir) { v: String -> repetir = v },
+                    ).forEach { (rotulo, valor, mudar) ->
+                        OutlinedTextField(
+                            value = valor, onValueChange = { mudar(it); erro = null },
+                            label = { Text(rotulo) }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    erro = trocarSenha(atual, nova, repetir)
+                    if (erro == null) { trocandoSenha = false; avisoSenha = "Senha alterada." }
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { trocandoSenha = false }) { Text("Cancelar") } },
+        )
     }
 }
 
