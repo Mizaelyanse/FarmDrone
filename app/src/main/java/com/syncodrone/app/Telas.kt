@@ -1,0 +1,169 @@
+package com.syncodrone.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+private class ItemMenu(
+    val tela: Tela,
+    val titulo: String,
+    val descricao: String,
+    val icone: ImageVector,
+)
+
+// Menus da tela inicial. Para um menu novo: some um item aqui e uma tela no enum Tela.
+private val menus = listOf(
+    ItemMenu(Tela.OrdemServico, "Registrar ordem de serviço", "Nova entrada de drone na oficina", Icons.Filled.Add),
+    ItemMenu(Tela.Registros, "Registros", "Ordens de serviço salvas", Icons.AutoMirrored.Filled.List),
+    ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TelaInicio(abrir: (Tela) -> Unit) {
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text("SyncoDrone", fontWeight = FontWeight.Bold)
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
+        },
+    ) { margens ->
+        Column(
+            Modifier
+                .padding(margens)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            menus.forEach { item ->
+                Card(
+                    onClick = { abrir(item.tela) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(item.icone, contentDescription = null, Modifier.size(32.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(
+                                item.titulo,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(item.descricao, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Tela com barra de título e botão de voltar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TelaComVoltar(
+    titulo: String,
+    voltar: () -> Unit,
+    conteudo: @Composable () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(titulo) },
+                navigationIcon = {
+                    IconButton(onClick = voltar) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                    }
+                },
+            )
+        },
+    ) { margens ->
+        Column(
+            Modifier
+                .padding(margens)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) { conteudo() }
+    }
+}
+
+@Composable
+fun TelaEmConstrucao(titulo: String, texto: String, voltar: () -> Unit) {
+    TelaComVoltar(titulo, voltar) {
+        Text("Em construção", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        Text(texto, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+fun TelaConfiguracoes(email: String, modoTeste: Boolean, voltar: () -> Unit, sair: () -> Unit) {
+    TelaComVoltar("Configurações", voltar) {
+        Linha("Conta", email)
+        Linha("Servidor", if (modoTeste) "Modo de teste (só neste celular)" else "Nuvem (Firebase)")
+        val ctx = LocalContext.current
+        val versao = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "-"
+        Linha("Versão", versao)
+        Spacer(Modifier.height(24.dp))
+        OutlinedButton(onClick = sair, modifier = Modifier.fillMaxWidth()) {
+            Text("Sair da conta")
+        }
+    }
+}
+
+@Composable
+private fun Linha(rotulo: String, valor: String) {
+    Column(Modifier.padding(vertical = 10.dp)) {
+        Text(rotulo, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(valor, style = MaterialTheme.typography.bodyLarge)
+    }
+    HorizontalDivider()
+}
