@@ -111,7 +111,7 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = u.papel == Papel.TECNICO) { editando = u }
+                    .clickable(enabled = u.papel == Papel.TECNICO && !u.excluido) { editando = u }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -120,7 +120,8 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                     val onde = if (u.papel == Papel.ADM) "todas as unidades"
                     else unidades.firstOrNull { it.id == u.unidadeId }?.nome ?: "sem unidade"
                     Text(
-                        "usuário: ${u.login} · ${u.papel.rotulo} · $onde" + (if (u.ativo) "" else " · BLOQUEADO") +
+                        (if (u.excluido) "Conta excluída a pedido · " else "") +
+                        "usuário: ${u.login} · ${u.papel.rotulo} · $onde" + (if (u.ativo || u.excluido) "" else " · BLOQUEADO") +
                             if (u.travado) " · TRAVADO (senha)" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (u.ativo && !u.travado) MaterialTheme.colorScheme.onSurfaceVariant

@@ -113,6 +113,21 @@ fun TelaSuporte(servidor: Servidor, sessao: Sessao, sair: () -> Unit) {
                 }
             }
         }
+        Titulo("Pedidos de exclusão de conta")
+        var exclusoes by remember { mutableStateOf(servidor.pedidosExclusao()) }
+        val abertas = exclusoes.filter { it.concluidoEm == 0L }
+        if (abertas.isEmpty()) Text("Nenhum pedido aguardando.")
+        abertas.forEach { p ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text("${p.nome} · ${p.empresaNome}", fontWeight = FontWeight.SemiBold)
+                Text("Contato: ${p.contato}" + if (p.motivo.isNotBlank()) " · ${p.motivo}" else "", style = MaterialTheme.typography.bodySmall)
+                Text("Pedido em ${dataHoraCurta.format(p.em)}. Confirme com a pessoa antes de concluir.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { servidor.concluirExclusao(sessao, p.id); exclusoes = servidor.pedidosExclusao() }) {
+                    Text("Concluir exclusão", color = MaterialTheme.colorScheme.error)
+                }
+            }
+            HorizontalDivider()
+        }
         Titulo("Administradores travados")
         var travados by remember { mutableStateOf(servidor.admsTravados()) }
         if (travados.isEmpty()) Text("Nenhum administrador travado.")

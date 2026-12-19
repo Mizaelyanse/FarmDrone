@@ -273,8 +273,11 @@ fun TelaConfiguracoes(
     trocarLogo: (android.net.Uri) -> Boolean,
     /** Troca a própria senha (atual, nova, repetir): null = ok; senão, a mensagem de erro. */
     trocarSenha: (String, String, String) -> String?,
+    pedirExclusao: (String, String) -> String?,
     sair: () -> Unit,
 ) {
+    var vendoPolitica by remember { mutableStateOf(false) }
+    var excluindo by remember { mutableStateOf(false) }
     var trocandoSenha by remember { mutableStateOf(false) }
     var avisoSenha by remember { mutableStateOf<String?>(null) }
     var versaoLogo by remember { mutableIntStateOf(0) }
@@ -331,8 +334,17 @@ fun TelaConfiguracoes(
         OutlinedButton(onClick = { trocandoSenha = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Text("Trocar minha senha")
         }
+        TextButton(onClick = { vendoPolitica = true }) { Text("Política de privacidade") }
+        TextButton(onClick = { excluindo = true }) { Text("Solicitar exclusão da minha conta", color = MaterialTheme.colorScheme.error) }
         OutlinedButton(onClick = sair, modifier = Modifier.fillMaxWidth()) {
             Text("Sair da conta")
+        }
+    }
+    if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
+    if (excluindo) {
+        DialogoExclusaoConta(pedirExclusao) { enviado ->
+            excluindo = false
+            if (enviado) avisoSenha = "Pedido de exclusão enviado à SYNCRONAG."
         }
     }
     if (trocandoSenha) {

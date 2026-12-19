@@ -57,7 +57,7 @@ fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: Strin
         throw ErroServidor("Preencha empresa, usuário e senha.")
     val empresa = empresa(normalizar(empresaDigitada))
         ?: throw ErroServidor("Empresa não encontrada.")
-    val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) }
+    val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) && !it.excluido }
         ?: throw ErroServidor("Usuário ou senha incorretos.")
     verificarSenha(empresa.codigo, u.id, senha)?.let { throw ErroServidor(it) }
     if (!empresa.ativa) throw ErroServidor("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.")

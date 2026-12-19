@@ -30,6 +30,21 @@ data class Usuario(
     val falhas: Int = 0,
     val esperaAte: Long = 0,
     val travado: Boolean = false, // errou demais: só o ADM (ou o suporte, se for ADM) destrava
+    val excluido: Boolean = false, // conta excluída a pedido (LGPD): sem login; o nome fica só nas OS assinadas
+)
+
+/** Pedido de exclusão de conta (LGPD), atendido pelo suporte SYNCRONAG. */
+data class PedidoExclusao(
+    val id: String,
+    val empresa: String,
+    val empresaNome: String,
+    val usuarioId: String,
+    val nome: String,
+    val contato: String,
+    val motivo: String,
+    val em: Long,
+    val concluidoEm: Long = 0,
+    val concluidoPor: String = "",
 )
 
 /** Quem está usando o app agora. */

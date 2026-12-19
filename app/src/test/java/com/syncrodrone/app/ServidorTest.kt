@@ -221,3 +221,33 @@ class SenhaTest {
         assertEquals(Papel.TECNICO, c.servidor.entrar("Oficina A", "tec", "nova123").papel)
     }
 }
+
+/** Pedido de exclusão de conta (LGPD) e política de privacidade. */
+class PrivacidadeTest {
+    @Test fun `pedido de exclusao vai ao suporte, que conclui sem apagar as OS`() {
+        val c = Cenario()
+        val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
+        val tec = c.tec
+        assertThrows(ErroServidor::class.java) { c.servidor.pedirExclusaoConta(tec, "", "") }
+        c.servidor.pedirExclusaoConta(tec, "tiago@email.com", "Saí da empresa")
+        assertThrows(ErroServidor::class.java) { c.servidor.pedirExclusaoConta(tec, "tiago@email.com", "") } // duplicado
+        assertTrue(c.servidor.avisos(EMPRESA_SUPORTE).any { it.titulo == "Pedido de exclusão de conta" })
+        val p = c.servidor.pedidosExclusao().single()
+        assertThrows(ErroServidor::class.java) { c.servidor.concluirExclusao(c.adm, p.id) } // só o suporte
+        c.servidor.concluirExclusao(c.suporte, p.id)
+        assertThrows(ErroServidor::class.java) { c.tec } // não entra mais
+        val u = c.servidor.usuarios("oficinaa").first { it.id == tec.usuarioId }
+        assertTrue(u.excluido)
+        assertFalse(u.login == "tec")
+        assertEquals("", c.servidor.pedidosExclusao().single().contato) // contato apagado
+        assertEquals("Tiago Tecnico", c.servidor.ordens(c.adm).first { it.numero == n }.tecnicoNome) // OS continua
+        assertTrue(c.servidor.assinantes(c.adm).none { it.id == tec.usuarioId })
+    }
+
+    @Test fun `politica do app e a mesma do repositorio`() {
+        val raiz = java.io.File("..").canonicalFile
+        val doRepo = java.io.File(raiz, "PRIVACIDADE.md").readText()
+        val doApp = java.io.File(raiz, "app/src/main/res/raw/privacidade.md").readText()
+        assertEquals("Copie PRIVACIDADE.md para app/src/main/res/raw/privacidade.md", doRepo, doApp)
+    }
+}

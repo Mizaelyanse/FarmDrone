@@ -18,13 +18,13 @@ fun Servidor.usuarios(empresa: String): List<Usuario> {
             o.getString("id"), empresa, o.getString("login"), o.getString("nome"),
             Papel.valueOf(o.getString("papel")), o.getBoolean("ativo"),
             o.getString("sal"), o.getString("hash"), o.optString("unidade"),
-            o.optInt("falhas"), o.optLong("esperaAte"), o.optBoolean("travado"),
+            o.optInt("falhas"), o.optLong("esperaAte"), o.optBoolean("travado"), o.optBoolean("excluido"),
         )
     }.sortedBy { it.nome.lowercase() }
 }
 
 /** Pessoas que podem assinar OS (ativas). */
-fun Servidor.assinantes(s: Sessao) = usuarios(s.empresa).filter { it.ativo }
+fun Servidor.assinantes(s: Sessao) = usuarios(s.empresa).filter { it.ativo && !it.excluido }
 
 fun Servidor.criarTecnico(s: Sessao, nome: String, login: String, senha: String, unidadeId: String) {
     exigeAdm(s)
@@ -196,7 +196,8 @@ internal fun Servidor.salvarUsuarios(empresa: String, lista: List<Usuario>) {
             JSONObject().put("id", it.id).put("login", it.login).put("nome", it.nome)
                 .put("papel", it.papel.name).put("ativo", it.ativo)
                 .put("sal", it.sal).put("hash", it.hash).put("unidade", it.unidadeId)
-                .put("falhas", it.falhas).put("esperaAte", it.esperaAte).put("travado", it.travado),
+                .put("falhas", it.falhas).put("esperaAte", it.esperaAte).put("travado", it.travado)
+                .put("excluido", it.excluido),
         )
     }
     dados.gravar(K_USUARIOS + empresa to arr.toString())
@@ -222,3 +223,58 @@ internal fun Servidor.derivar(senha: String, sal: ByteArray): ByteArray =
         .encoded
 
 internal fun Servidor.b64(b: ByteArray) = java.util.Base64.getEncoder().encodeToString(b)
+
+// ---------- Exclusão de conta (LGPD) ----------
+
+/** Qualquer pessoa pede a exclusão da própria conta; quem conclui é o suporte SYNCRONAG. */
+fun Servidor.pedirExclusaoConta(s: Sessao, contato: String, motivo: String) {
+    if (contato.isBlank()) throw ErroServidor("Informe um e-mail ou telefone para retorno.")
+    if (pedidosExclusao().any { it.empresa == s.empresa && it.usuarioId == s.usuarioId && it.concluidoEm == 0L })
+        throw ErroServidor("Já existe um pedido de exclusão em andamento para esta conta.")
+    val p = PedidoExclusao(UUID.randomUUID().toString(), s.empresa, s.empresaNome, s.usuarioId, s.nome, contato.trim(), motivo.trim(), agora())
+    gravarPedidosExclusao(pedidosExclusao() + p)
+    novoAviso(EMPRESA_SUPORTE, 0, "Pedido de exclusão de conta", "${s.nome} (${s.empresaNome}). Contato: ${contato.trim()}")
+    if (!s.adm) novoAviso(s.empresa, 0, "Pedido de exclusão de conta", "${s.nome} pediu a exclusão da conta à SYNCRONAG.")
+}
+
+fun Servidor.pedidosExclusao(): List<PedidoExclusao> {
+    val arr = JSONArray(dados.texto(K_EXCLUSOES) ?: "[]")
+    return (0 until arr.length()).map {
+        val o = arr.getJSONObject(it)
+        PedidoExclusao(
+            o.getString("id"), o.getString("empresa"), o.getString("empresaNome"), o.getString("usuario"),
+            o.getString("nome"), o.getString("contato"), o.optString("motivo"), o.getLong("em"),
+            o.optLong("concluidoEm"), o.optString("concluidoPor"),
+        )
+    }.sortedByDescending { it.em }
+}
+
+/**
+ * Suporte conclui: apaga login, senha e contato da conta. O nome continua só nas
+ * OS já assinadas (registro do serviço prestado, guardado para auditoria e defesa legal).
+ */
+fun Servidor.concluirExclusao(s: Sessao, pedidoId: String) {
+    if (!s.suporte) throw ErroServidor("Só o suporte SYNCRONAG conclui exclusões.")
+    val p = pedidosExclusao().firstOrNull { it.id == pedidoId } ?: throw ErroServidor("Pedido não encontrado.")
+    if (p.concluidoEm > 0) return
+    val (sal, hash) = gerarHash(UUID.randomUUID().toString())
+    salvarUsuarios(p.empresa, usuarios(p.empresa).map {
+        if (it.id == p.usuarioId) it.copy(login = "excluido-" + it.id.take(8), sal = sal, hash = hash, ativo = false, travado = false, excluido = true)
+        else it
+    })
+    gravarPedidosExclusao(pedidosExclusao().map {
+        if (it.id == pedidoId) it.copy(contato = "", motivo = "", concluidoEm = agora(), concluidoPor = s.nome) else it
+    })
+}
+
+private fun Servidor.gravarPedidosExclusao(lista: List<PedidoExclusao>) {
+    val arr = JSONArray()
+    lista.forEach {
+        arr.put(
+            JSONObject().put("id", it.id).put("empresa", it.empresa).put("empresaNome", it.empresaNome)
+                .put("usuario", it.usuarioId).put("nome", it.nome).put("contato", it.contato).put("motivo", it.motivo)
+                .put("em", it.em).put("concluidoEm", it.concluidoEm).put("concluidoPor", it.concluidoPor),
+        )
+    }
+    dados.gravar(K_EXCLUSOES to arr.toString())
+}

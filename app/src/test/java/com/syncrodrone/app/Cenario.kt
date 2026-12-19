@@ -49,7 +49,7 @@ class Cenario {
         unidadeId: String = "u1",
         categoria: String = "Motor",
     ): OrdemServico {
-        val t = servidor.usuarios(s.empresa).first { it.login == "tec" || it.papel == Papel.ADM }
+        val t = servidor.usuarios(s.empresa).first { it.id == s.usuarioId } // quem está logado assina
         return OrdemServico(
             numero = 0, data = System.currentTimeMillis(), aeronave = "DJI Agras T40", cliente = "Fazenda X",
             tipo = TipoManutencao.Corretiva, problema = "Motor falhando", pecas = pecas,

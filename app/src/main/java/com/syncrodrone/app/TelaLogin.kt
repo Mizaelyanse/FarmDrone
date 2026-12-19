@@ -1,5 +1,6 @@
 package com.syncrodrone.app
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -169,6 +170,11 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                     Text("Entrar")
                 }
             }
+            var vendoPolitica by remember { mutableStateOf(false) }
+            TextButton(onClick = { vendoPolitica = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Política de privacidade")
+            }
+            if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
             Text(
                 "O acesso é fornecido pela SYNCRONAG. Esqueceu a senha? " +
                     "Fale com o administrador da sua empresa.",
