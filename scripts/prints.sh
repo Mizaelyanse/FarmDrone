@@ -37,7 +37,7 @@ entra "Oficina Demo" "carlos" "carlos123"
 print inicio_tecnico
 
 # Registro: a Fazenda Boa Vista volta com o drone que saiu há ~10 dias (dispara os alertas)
-tap "texto=Registrar ordem de serviço"; sleep 2
+tap "texto=Registrar OS"; sleep 2
 print os_vazia
 # Aeronave que já passou pela oficina: o nº de série preenche o resto
 digita "Nº de série" "1581F45"
@@ -190,7 +190,7 @@ adb shell ls /sdcard/Download/ 2>&1
 for f in $(adb shell ls /sdcard/Download/ | tr -d '\r' | grep '^OS-.*\.pdf$'); do adb pull "/sdcard/Download/$f" "$OUT/$f"; done
 voltar
 voltar
-tap "texto=Configurações"; sleep 2
+opcao "Configurações"
 tap "texto=Sair da conta"; sleep 2
 
 # ---------- Administrador ----------
@@ -238,7 +238,7 @@ voltar
 
 # Técnicos e unidades
 reinicia
-tap "texto=Configurações"; sleep 2
+opcao "Configurações"
 print configuracoes_adm
 tap "texto=Regras da oficina"; sleep 2
 print regras_da_oficina
@@ -258,7 +258,7 @@ tap "texto=Cadastrar"; sleep 3
 print tecnico_com_unidade
 voltar
 voltar
-tap "texto=Configurações"; sleep 2
+opcao "Configurações"
 tap "texto=Sair da conta"; sleep 2
 
 # ---------- Outra empresa: não vê nada da Oficina Demo ----------
@@ -269,7 +269,7 @@ entra "Outra Oficina" "admin" "outra123"
 tap "texto=Registros"; sleep 2
 print registros_outra_empresa
 voltar
-tap "texto=Configurações"; sleep 2
+opcao "Configurações"
 for k in 1 2 3; do adb shell input swipe 540 1800 540 400 200; done
 tap "texto=Solicitar exclusão da minha conta"; sleep 2
 digita "E-mail ou telefone para retorno" "admin@outra.com"

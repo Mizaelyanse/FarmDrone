@@ -61,16 +61,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private class ItemMenu(
-    val tela: Tela,
-    val titulo: String,
-    val descricao: String,
-    val icone: ImageVector,
-)
 
-// Menus da tela inicial. Para um menu novo: some um item aqui e uma tela no enum Tela.
 /** Ícone de gráfico de barras (desenhado aqui, o pacote básico de ícones não tem). */
-private val IconeGrafico: ImageVector by lazy {
+internal val IconeGrafico: ImageVector by lazy {
     ImageVector.Builder("grafico", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black)) {
             moveTo(4f, 20f); lineTo(4f, 12f); lineTo(8f, 12f); lineTo(8f, 20f); close()
@@ -81,7 +74,7 @@ private val IconeGrafico: ImageVector by lazy {
 }
 
 /** Ícone de cifrão/moeda (desenhado aqui). */
-private val IconeFinanceiro: ImageVector by lazy {
+internal val IconeFinanceiro: ImageVector by lazy {
     ImageVector.Builder("financeiro", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black)) {
             // Cédula: retângulo com um círculo no meio
@@ -92,139 +85,6 @@ private val IconeFinanceiro: ImageVector by lazy {
     }.build()
 }
 
-private val menus = listOf(
-    ItemMenu(Tela.OrdemServico, "Registrar ordem de serviço", "Nova entrada de drone na oficina", Icons.Filled.Add),
-    ItemMenu(Tela.Andamento, "OS em andamento", "Drones na oficina e o que falta", Icons.Filled.Build),
-    ItemMenu(Tela.Registros, "Registros", "Arquivo de todas as OS por ano e mês", Icons.AutoMirrored.Filled.List),
-    ItemMenu(Tela.Graficos, "Gráficos", "Como estão as manutenções (só ADM)", IconeGrafico),
-    ItemMenu(Tela.Financeiro, "Financeiro", "Orçamentos, cobranças e faturamento (plugin)", IconeFinanceiro),
-    ItemMenu(Tela.Estoque, "Estoque", "Peças de cada unidade (plugin)", Icons.Filled.ShoppingCart),
-    ItemMenu(Tela.Plugins, "Plugins", "Recursos extras da SYNCRONAG", Icons.Filled.Star),
-    ItemMenu(Tela.Configuracoes, "Configurações", "Conta e preferências do app", Icons.Filled.Settings),
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TelaInicio(
-    sessao: Sessao,
-    pendentes: Int,
-    abertas: List<OrdemServico>,
-    avisosNovos: Int,
-    estoqueAtivo: Boolean,
-    abrir: (Tela) -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Logo da empresa (sem logo cadastrada, a da SYNCRONAG)
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .background(Color.White, RoundedCornerShape(10.dp))
-                                .padding(3.dp),
-                        ) { LogoEmpresa(sessao.empresa, 34.dp) }
-                        Spacer(Modifier.width(10.dp))
-                        Text(sessao.empresaNome, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
-        },
-    ) { margens ->
-        Column(
-            Modifier
-                .padding(margens)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Column {
-                Text("Olá, ${sessao.nome.substringBefore(' ')}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("${sessao.nome} · ${sessao.papel.rotulo}", style = MaterialTheme.typography.bodyMedium)
-            }
-            if (sessao.adm) {
-                Card(
-                    onClick = { abrir(Tela.Avisos) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (avisosNovos > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (avisosNovos > 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Notifications, contentDescription = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            when (avisosNovos) {
-                                0 -> "Avisos · nenhum novo"
-                                1 -> "1 aviso novo"
-                                else -> "$avisosNovos avisos novos"
-                            },
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-            if (sessao.adm && pendentes > 0) {
-                Card(
-                    onClick = { abrir(Tela.Registros) },
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9), contentColor = Color(0xFF3D2600)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        if (pendentes == 1) "1 edição de OS aguardando sua confirmação"
-                        else "$pendentes edições de OS aguardando sua confirmação",
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            }
-            menus.filter {
-                when (it.tela) {
-                    Tela.Graficos, Tela.Plugins -> sessao.adm
-                    Tela.Estoque -> estoqueAtivo
-                    Tela.Financeiro -> estoqueAtivo && sessao.adm
-                    else -> true
-                }
-            }.forEach { item ->
-                Card(
-                    onClick = { abrir(item.tela) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(item.icone, contentDescription = null, Modifier.size(32.dp))
-                        Spacer(Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                item.titulo,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                if (item.tela == Tela.Andamento && abertas.isNotEmpty())
-                                    "${abertas.size} na oficina · ${abertas.count { it.status == StatusOs.Pronto }} prontas"
-                                else item.descricao,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** Tela com barra de título e botão de voltar. */
 @OptIn(ExperimentalMaterial3Api::class)

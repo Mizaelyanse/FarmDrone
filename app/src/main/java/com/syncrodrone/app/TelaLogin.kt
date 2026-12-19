@@ -1,5 +1,8 @@
 package com.syncrodrone.app
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -73,42 +76,23 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
 
     val oculta = if (mostrarSenha) VisualTransformation.None else PasswordVisualTransformation()
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    var vendoPolitica by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
             Modifier
-                .safeDrawingPadding()
+                .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .navigationBarsPadding(),
         ) {
-            Spacer(Modifier.height(24.dp))
-            Image(
-                painterResource(R.drawable.logo),
-                contentDescription = "Logo SYNCRONAG",
-                modifier = Modifier
-                    .size(120.dp)
-                    .align(Alignment.CenterHorizontally),
-            )
+            CabecalhoSyncronag()
+            FolhaBranca {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                "SYNCRONAG",
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                "Gestão de oficinas e manutenção",
+                "Entre com os dados que a SYNCRONAG enviou para a sua oficina",
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Acesse sua conta",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
             )
 
             OutlinedTextField(
@@ -170,11 +154,6 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                     Text("Entrar")
                 }
             }
-            var vendoPolitica by remember { mutableStateOf(false) }
-            TextButton(onClick = { vendoPolitica = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("Política de privacidade")
-            }
-            if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
             Text(
                 "O acesso é fornecido pela SYNCRONAG. Esqueceu a senha? " +
                     "Fale com o administrador da sua empresa.",
@@ -217,6 +196,10 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                     }
                 }
             }
+            }
+            }
         }
+        BotaoPrivacidade { vendoPolitica = true }
     }
+    if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
 }

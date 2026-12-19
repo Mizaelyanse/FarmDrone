@@ -81,8 +81,15 @@ reinicia() {
   sleep 7
 }
 
+# Abre uma opção do "Mais opções" da tela inicial (abre a lista se precisar)
+opcao() {
+  dump
+  python3 "$DIR/ui.py" /tmp/ui.xml "texto=$1" > /dev/null || { tap "texto=Mais opções"; sleep 1; }
+  tap "texto=$1"
+  sleep 2
+}
+
 sai() {
-  tap "texto=Configurações"; sleep 2
-  tap "texto=Sair da conta"; sleep 2
+  opcao "Sair da conta"
 }
 

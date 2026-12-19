@@ -27,7 +27,7 @@ sleep 10
 
 # 1. ADM pede o plugin Estoque
 entra "Oficina Demo" "admin" "admin123"
-tap "texto=Plugins"; sleep 2
+opcao "Plugins"
 print plugins_disponiveis
 tap "texto=Tenho interesse"; sleep 2
 print plugin_pedido_enviado
@@ -76,7 +76,7 @@ sai_se_logado
 
 # 4. Técnico registra OS escolhendo a peça do estoque (lupa)
 entra "Oficina Demo" "carlos" "carlos123"
-tap "texto=Registrar ordem de serviço"; sleep 2
+tap "texto=Registrar OS"; sleep 2
 digita "Cliente" "Fazenda Esperança"
 digita "Telefone / WhatsApp do cliente" "16998887766"
 digita "Aeronave (modelo)" "DJI Agras T40"

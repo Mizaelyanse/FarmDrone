@@ -129,6 +129,13 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         }
     }
 
+    fun sairDaConta() {
+        servidor.sair()
+        // Nada do que foi digitado (buscas, formulários) passa para o próximo login
+        Tela.entries.forEach { estados.removeState(it.name) }
+        sessao = null
+    }
+
     fun ir(destino: Tela) {
         abrirNosRegistros = null
         // Voltando ao início, a OS começa limpa da próxima vez
@@ -151,6 +158,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                     avisosNovos = avisosNovos,
                     estoqueAtivo = estoqueAtivo,
                     abrir = { ir(it) },
+                    sair = { sairDaConta() },
                 )
                 Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
                 Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
