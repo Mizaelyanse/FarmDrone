@@ -88,6 +88,13 @@ fun TelaOrdemServico(
     val comEstoque = remember { servidor.pluginAtivo(sessao.empresa, "estoque") }
     val unidadeDaOs = editando?.unidadeId ?: unidadeId
     val estoqueUnidade = remember(unidadeDaOs) { if (comEstoque) servidor.estoqueDaUnidade(sessao.empresa, unidadeDaOs) else null }
+    // Para avisar quando a peça buscada está em outra unidade (e não nesta)
+    val estoqueEmpresa = remember { if (comEstoque) servidor.estoque(sessao.empresa) else emptyList() }
+    val emOutraUnidade: (String) -> String? = { busca ->
+        val b = normalizar(busca)
+        estoqueEmpresa.firstOrNull { it.unidadeId != unidadeDaOs && it.quantidade > 0 && normalizar(it.nome).contains(b) }
+            ?.let { i -> unidades.firstOrNull { it.id == i.unidadeId }?.nome }
+    }
     val pecasConhecidas = remember { servidor.pecasUsadas(sessao) }
     val fotos = rememberSaveable(
         saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() }),
@@ -253,7 +260,13 @@ fun TelaOrdemServico(
                 Checkbox(checked = semPecas, onCheckedChange = { semPecas = it })
                 Text("Nenhuma peça trocada na entrada")
             }
-            if (!semPecas) {
+            if (!semPecas && comEstoque && unidadeDaOs.isBlank()) {
+                Text(
+                    "Escolha a unidade da OS (acima) para buscar as peças no estoque dela.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else if (!semPecas) {
                 pecas.forEachIndexed { i, p ->
                     LinhaPeca(
                         indice = i,
@@ -263,6 +276,7 @@ fun TelaOrdemServico(
                         remover = { pecas.removeAt(i) },
                         estoque = estoqueUnidade,
                         sugestoes = pecasConhecidas,
+                        emOutraUnidade = emOutraUnidade,
                     )
                 }
                 OutlinedButton(onClick = { pecas.add(Peca("", 1)) }) {

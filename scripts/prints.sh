@@ -78,12 +78,12 @@ reinicia
 tap "texto=OS em andamento"; sleep 2
 print andamento
 tap "contem=OS nº 0033"; sleep 2
-tap "texto=Mudar status"; sleep 2
+acao "Mudar status"
 tap "texto=Aguardando peça"; sleep 1
 digita "O que falta / observação" "Motor M2 encomendado, chega sexta"
 esconde_teclado
 tap "texto=Salvar"; sleep 2
-tap "texto=Transferir de unidade"; sleep 2
+acao "Transferir de unidade"
 digita "Motivo da transferência" "Bancada de motores fica em Uberaba"
 esconde_teclado
 tap "texto=Transferir"; sleep 2
@@ -92,7 +92,7 @@ print transferida
 voltar
 print andamento_atualizado
 tap "contem=OS nº 0033"; sleep 2
-tap "texto=Finalizar serviço"; sleep 2
+acao "Finalizar serviço"
 digita "O que foi feito" "Troca do motor M2 e do ESC do braco 2"
 digita "Horas" "2"
 digita "Minutos" "30"
@@ -108,7 +108,7 @@ tap "texto=Assinar e finalizar"; sleep 2
 digita "Senha de Carlos" "carlos123"
 tap "texto=Assinar"; sleep 3
 print os_pronta
-tap "texto=Entregar ao cliente (assinatura)"; sleep 2
+acao "Entregar ao cliente"
 dump
 AREA=$(python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
@@ -130,7 +130,7 @@ print entregar_assinatura
 tap "texto=Confirmar entrega"; sleep 3
 rola_topo
 print os_entregue
-tap "contem=Histórico desta aeronave"; sleep 2
+acao "Histórico desta aeronave"
 print historico_aeronave
 voltar
 voltar
@@ -159,7 +159,7 @@ print registros_mes
 tap "texto=OS nº 0033"; sleep 2
 for k in 1 2 3 4 5 6 7 8 9 10; do adb shell input swipe 540 1800 540 300 200; done
 sleep 1
-tap "texto=Editar dados de entrada"; sleep 2
+acao "Editar dados de entrada"
 digita "Problema / quadro apresentado" " ao decolar"
 esconde_teclado
 tap "texto=Assinar e enviar para aprovação"; sleep 2
@@ -182,7 +182,7 @@ tap "contem=Sítio Santa Luzia — DJI Agras T30"; sleep 2
 print os_completa
 for k in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 1800 540 400 200; done
 sleep 1
-tap "texto=Baixar PDF"; sleep 4
+acao "Baixar PDF"; sleep 2
 print salvar_pdf
 tap "texto=SAVE" || tap "texto=Save" || tap "texto=SALVAR" || tap "texto=Salvar"
 sleep 4

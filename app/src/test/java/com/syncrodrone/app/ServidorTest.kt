@@ -167,6 +167,20 @@ class ServidorTest {
         c.servidor.sair()
         assertNull(c.servidor.sessaoAtual())
     }
+
+    @Test fun `ADM troca o nome da empresa e o proprio nome, tecnico nao`() {
+        val c = Cenario()
+        val s = c.servidor.renomearEmpresa(c.adm, "Agro Drones Centro")
+        assertEquals("Agro Drones Centro", s.empresaNome)
+        assertEquals("Agro Drones Centro", c.servidor.entrar("agro drones centro", "admin", "admin123").empresaNome)
+        c.servidor.entrar("Oficina A", "admin", "admin123") // o código antigo continua valendo
+        assertThrows(ErroServidor::class.java) { c.servidor.renomearEmpresa(c.adm, "Oficina B") }
+        assertThrows(ErroServidor::class.java) { c.servidor.renomearEmpresa(c.tec, "Qualquer Nome") }
+        assertEquals("Ana Souza", c.servidor.mudarMeuNome(c.adm, "Ana Souza").nome)
+        assertEquals("Ana Souza", c.adm.nome)
+        assertThrows(ErroServidor::class.java) { c.servidor.mudarMeuNome(c.adm, "Ana") }
+        assertThrows(ErroServidor::class.java) { c.servidor.mudarMeuNome(c.tec, "Tiago Novo") }
+    }
 }
 
 /** Limite de tentativas de senha e troca de senha. */

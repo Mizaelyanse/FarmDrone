@@ -67,7 +67,7 @@ fun CabecalhoSyncronag() {
             .fillMaxWidth()
             .background(AzulMarca)
             .statusBarsPadding()
-            .padding(top = 28.dp, bottom = 64.dp),
+            .padding(top = 20.dp, bottom = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(painterResource(R.drawable.ic_logo_desenho), contentDescription = null, modifier = Modifier.size(64.dp))
@@ -83,30 +83,31 @@ fun CabecalhoSyncronag() {
 
 /** Área branca de cantos arredondados que sobe por cima do topo azul. */
 @Composable
-fun FolhaBranca(conteudo: @Composable () -> Unit) {
+fun FolhaBranca(topo: androidx.compose.ui.unit.Dp = 24.dp, conteudo: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
         modifier = Modifier.fillMaxWidth().offset(y = (-36).dp),
     ) {
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) { conteudo() }
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = topo, bottom = 24.dp)) { conteudo() }
     }
 }
 
-/** Botão flutuante na lateral (como o de acessibilidade do modelo): abre a política de privacidade. */
+/** Botão flutuante no canto inferior direito, acima da barra do celular: abre a política de privacidade. */
 @Composable
 fun BoxScope.BotaoPrivacidade(abrir: () -> Unit) {
     Box(
         Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = 300.dp)
-            .size(60.dp)
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(bottom = 20.dp)
+            .size(52.dp)
             .background(AzulMarca, RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
             .clickable(role = Role.Button, onClickLabel = "Abrir política de privacidade") { abrir() }
             .semantics { contentDescription = "Política de privacidade" },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+        Icon(Icons.Filled.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -180,18 +181,19 @@ fun TelaInicio(
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             CabecalhoSyncronag()
-            FolhaBranca {
-                // Empresa e usuário
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    LogoEmpresa(sessao.empresa, 72.dp)
-                    Spacer(Modifier.height(8.dp))
-                    Text(sessao.empresaNome, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text(
-                        "${sessao.nome} · ${sessao.papel.rotulo}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+            FolhaBranca(topo = 16.dp) {
+                // Empresa e usuário: logo à esquerda, nomes à direita
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LogoEmpresa(sessao.empresa, 64.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(sessao.empresaNome, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${sessao.nome} · ${sessao.papel.rotulo}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 // Avisos importantes em faixas discretas
@@ -227,7 +229,7 @@ fun TelaInicio(
                 if (maisOpcoes) {
                     OpcaoLista("Configurações") { abrir(Tela.Configuracoes) }
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(72.dp)) // espaço para o cadeado não cobrir nada
             }
         }
         BotaoPrivacidade { vendoPolitica = true }

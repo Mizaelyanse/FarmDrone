@@ -313,3 +313,39 @@ fun Servidor.salvarRegras(s: Sessao, r: RegrasOficina) {
         .put("checklist", JSONArray(chk))
     dados.gravar(K_REGRAS + s.empresa to o.toString())
 }
+
+// ---------- Nome da empresa e do próprio ADM ----------
+
+/** O ADM troca o nome da empresa. O login aceita o nome novo e o código original. */
+fun Servidor.renomearEmpresa(s: Sessao, nome: String): Sessao {
+    exigeAdm(s)
+    val n = nome.trim()
+    if (n.length < 3) throw ErroServidor("O nome da empresa precisa ter pelo menos 3 letras.")
+    val todas = JSONObject(dados.texto(K_EMPRESAS) ?: "{}")
+    todas.keys().asSequence().filter { it != s.empresa }.forEach { c ->
+        val outra = todas.getJSONObject(c).getString("nome")
+        if (normalizar(c) == normalizar(n) || normalizar(outra) == normalizar(n))
+            throw ErroServidor("Já existe uma empresa com esse nome.")
+    }
+    todas.getJSONObject(s.empresa).put("nome", n)
+    dados.gravar(K_EMPRESAS to todas.toString())
+    return s.copy(empresaNome = n)
+}
+
+/** O ADM troca o próprio nome completo (é o nome que aparece nas OS que ele assina). */
+fun Servidor.mudarMeuNome(s: Sessao, nome: String): Sessao {
+    exigeAdm(s)
+    val lista = usuarios(s.empresa)
+    val eu = lista.firstOrNull { it.id == s.usuarioId } ?: throw ErroServidor("Usuário não encontrado.")
+    validaUsuario(lista, eu.id, nome, eu.login)
+    salvarUsuarios(s.empresa, lista.map { if (it.id == eu.id) it.copy(nome = nome.trim()) else it })
+    return s.copy(nome = nome.trim())
+}
+
+/** Acha a empresa pelo código ou pelo nome atual (depois de renomeada). */
+internal fun Servidor.empresaPorNomeOuCodigo(digitado: String): Empresa? {
+    empresa(normalizar(digitado))?.let { return it }
+    val todas = JSONObject(dados.texto(K_EMPRESAS) ?: "{}")
+    val c = todas.keys().asSequence().firstOrNull { normalizar(todas.getJSONObject(it).getString("nome")) == normalizar(digitado) }
+    return c?.let { empresa(it) }
+}

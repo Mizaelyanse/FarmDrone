@@ -1,5 +1,7 @@
 package com.syncrodrone.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,7 +51,8 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     fun recarregar() { itens = servidor.estoque(sessao.empresa); movs = servidor.movimentos(sessao.empresa) }
 
     TelaComVoltar("Estoque", voltar) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Rola para o lado quando há muitas unidades (o nome não quebra letra por letra)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             unidades.forEach { u -> FilterChip(selected = unidadeId == u.id, onClick = { unidadeId = u.id }, label = { Text(u.nome) }) }
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -138,8 +138,7 @@ tap "texto=Confirmar aprovação"; sleep 3
 rola_topo
 print orcamento_aprovado
 # Finaliza (ADM assina como mecânico)
-for k in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 1800 540 500 300; dump; python3 "$DIR/ui.py" /tmp/ui.xml "texto=Finalizar serviço" > /dev/null && break; done
-tap "texto=Finalizar serviço"; sleep 2
+acao "Finalizar serviço"
 digita "O que foi feito" "Troca do motor M2 e calibracao"
 digita "Horas" "2"
 digita "Minutos" "40"

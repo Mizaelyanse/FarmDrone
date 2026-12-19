@@ -136,7 +136,12 @@ fun TelaConfiguracoes(
     trocarSenha: (String, String, String) -> String?,
     pedirExclusao: (String, String) -> String?,
     sair: () -> Unit,
+    /** ADM: novo nome da empresa / o próprio nome. null = ok; senão, a mensagem de erro. */
+    renomearEmpresa: (String) -> String? = { null },
+    mudarMeuNome: (String) -> String? = { null },
 ) {
+    var editandoEmpresa by remember { mutableStateOf(false) }
+    var editandoNome by remember { mutableStateOf(false) }
     var vendoPolitica by remember { mutableStateOf(false) }
     var excluindo by remember { mutableStateOf(false) }
     var trocandoSenha by remember { mutableStateOf(false) }
@@ -195,8 +200,13 @@ fun TelaConfiguracoes(
                 }
             }
         }
-        Linha("Empresa", sessao.empresaNome)
-        Linha("Nome", sessao.nome)
+        if (sessao.adm) {
+            LinhaEditavel("Empresa", sessao.empresaNome) { editandoEmpresa = true }
+            LinhaEditavel("Nome", sessao.nome) { editandoNome = true }
+        } else {
+            Linha("Empresa", sessao.empresaNome)
+            Linha("Nome", sessao.nome)
+        }
         Linha("Usuário", sessao.login)
         Linha("Perfil", sessao.papel.rotulo)
         Linha("Servidor", "Modo de teste (só neste celular)")
@@ -215,6 +225,16 @@ fun TelaConfiguracoes(
         }
     }
     if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
+    if (editandoEmpresa) {
+        DialogoTexto("Nome da empresa", sessao.empresaNome, "Aparece no app e nos PDFs. O login aceita o nome novo.", renomearEmpresa) {
+            editandoEmpresa = false
+        }
+    }
+    if (editandoNome) {
+        DialogoTexto("Seu nome completo", sessao.nome, "É o nome que aparece nas OS que você assina.", mudarMeuNome) {
+            editandoNome = false
+        }
+    }
     if (excluindo) {
         DialogoExclusaoConta(pedirExclusao) { enviado ->
             excluindo = false
@@ -266,6 +286,44 @@ fun Linha(rotulo: String, valor: String) {
         Text(valor, style = MaterialTheme.typography.bodyLarge)
     }
     HorizontalDivider()
+}
+
+/** Linha de informação com o botão "Alterar". */
+@Composable
+fun LinhaEditavel(rotulo: String, valor: String, alterar: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text(rotulo, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(valor, style = MaterialTheme.typography.bodyLarge)
+        }
+        TextButton(onClick = alterar) { Text("Alterar") }
+    }
+    HorizontalDivider()
+}
+
+/** Pede um texto e salva; [salvar] devolve null se deu certo ou a mensagem de erro. */
+@Composable
+fun DialogoTexto(titulo: String, inicial: String, explicacao: String, salvar: (String) -> String?, fechar: () -> Unit) {
+    var texto by remember { mutableStateOf(inicial) }
+    var erro by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text(titulo) },
+        text = {
+            Column {
+                Text(explicacao, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = texto,
+                    onValueChange = { texto = it; erro = null },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { erro = salvar(texto); if (erro == null) fechar() }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = fechar) { Text("Cancelar") } },
+    )
 }
 
 /** Avisos do ADM: o que os técnicos fizeram. Toque abre a OS. */

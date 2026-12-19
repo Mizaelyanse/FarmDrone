@@ -122,6 +122,18 @@ fun LinhaFotos(fotos: List<String>, remover: ((String) -> Unit)? = null) {
 /** Baixar o PDF (escolhe onde salvar) ou compartilhar (WhatsApp, e-mail...). */
 @Composable
 fun BotoesPdf(os: OrdemServico, sessao: Sessao) {
+    val pdf = rememberAcoesPdf(os, sessao)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = pdf.baixar, modifier = Modifier.weight(1f)) { Text("Baixar PDF") }
+        OutlinedButton(onClick = pdf.compartilhar, modifier = Modifier.weight(1f)) { Text("Compartilhar") }
+    }
+}
+
+/** Baixar e compartilhar o PDF da OS (para usar em botões ou menus). */
+class AcoesPdf(val baixar: () -> Unit, val compartilhar: () -> Unit)
+
+@Composable
+fun rememberAcoesPdf(os: OrdemServico, sessao: Sessao): AcoesPdf {
     val empresa = sessao.empresaNome
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
@@ -135,26 +147,21 @@ fun BotoesPdf(os: OrdemServico, sessao: Sessao) {
             Toast.makeText(ctx, if (ok) "PDF salvo." else "Não foi possível salvar o PDF.", Toast.LENGTH_SHORT).show()
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { salvarComo.launch(Pdf.nomeArquivo(os)) }, modifier = Modifier.weight(1f)) {
-            Text("Baixar PDF")
-        }
-        OutlinedButton(
-            onClick = {
-                escopo.launch {
-                    val f = withContext(Dispatchers.IO) { Pdf.gerarArquivo(ctx, os, empresa, sessao.empresa) }
-                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.arquivos", f)
-                    val envio = Intent(Intent.ACTION_SEND)
-                        .setType("application/pdf")
-                        .putExtra(Intent.EXTRA_STREAM, uri)
-                        .putExtra(Intent.EXTRA_SUBJECT, "OS nº %04d – %s".format(os.numero, os.cliente))
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    ctx.startActivity(Intent.createChooser(envio, "Compartilhar PDF"))
-                }
-            },
-            modifier = Modifier.weight(1f),
-        ) { Text("Compartilhar") }
-    }
+    return AcoesPdf(
+        baixar = { salvarComo.launch(Pdf.nomeArquivo(os)) },
+        compartilhar = {
+            escopo.launch {
+                val f = withContext(Dispatchers.IO) { Pdf.gerarArquivo(ctx, os, empresa, sessao.empresa) }
+                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.arquivos", f)
+                val envio = Intent(Intent.ACTION_SEND)
+                    .setType("application/pdf")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .putExtra(Intent.EXTRA_SUBJECT, "OS nº %04d – %s".format(os.numero, os.cliente))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ctx.startActivity(Intent.createChooser(envio, "Compartilhar PDF"))
+            }
+        },
+    )
 }
 
 /** Logo da empresa logada; sem logo cadastrada, a da SYNCRONAG. [versao] força recarregar após trocar. */

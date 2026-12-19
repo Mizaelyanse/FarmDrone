@@ -2,6 +2,7 @@ package com.syncrodrone.app
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,10 +50,12 @@ internal fun OsSalva(os: OrdemServico, sessao: Sessao, voltar: () -> Unit, novaO
 
 /** Todos os dados de uma OS (usado ao salvar e nos Registros). */
 @Composable
-fun DetalheOs(os: OrdemServico) {
+fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true) {
     val ctx = LocalContext.current
     val dh = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR"))
-    Card(
+    var verVersoes by rememberSaveable(os.numero) { mutableStateOf(false) }
+    var verAndamento by rememberSaveable(os.numero) { mutableStateOf(false) }
+    if (cabecalho) Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -68,7 +73,7 @@ fun DetalheOs(os: OrdemServico) {
             Text("em " + dh.format(os.assinadaEm), style = MaterialTheme.typography.bodySmall)
         }
     }
-    Spacer(Modifier.height(12.dp))
+    if (cabecalho) Spacer(Modifier.height(12.dp))
     if (os.alertas.isNotEmpty()) {
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E6), contentColor = Color(0xFF5C1A12)),
@@ -80,8 +85,8 @@ fun DetalheOs(os: OrdemServico) {
             }
         }
     }
-    Item("Unidade", os.unidadeNome.ifBlank { "—" })
-    Item("Data de entrada", formatarData(os.data))
+    if (cabecalho) Item("Unidade", os.unidadeNome.ifBlank { "—" })
+    Item("Data de entrada", formatarData(os.data) + if (cabecalho) "" else " · assinada por ${os.tecnicoNome}")
     Item("Cliente", os.cliente)
     if (os.telefone.isNotBlank()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +146,9 @@ fun DetalheOs(os: OrdemServico) {
     }
 
     if (os.versoes.isNotEmpty()) {
-        Titulo("Versões anteriores (auditoria)")
+        Expansivel("Versões anteriores (${os.versoes.size})", verVersoes) { verVersoes = !verVersoes }
+    }
+    if (os.versoes.isNotEmpty() && verVersoes) {
         Text(
             "Nada é apagado: como a entrada estava antes de cada edição.",
             style = MaterialTheme.typography.bodySmall,
@@ -161,14 +168,27 @@ fun DetalheOs(os: OrdemServico) {
     }
 
     if (os.historico.isNotEmpty()) {
-        Titulo("Andamento")
-        os.historico.reversed().forEach { h ->
+        Expansivel("Andamento (${os.historico.size} etapas)", verAndamento) { verAndamento = !verAndamento }
+        // Fechado: só a última etapa; aberto: todas
+        (if (verAndamento) os.historico.reversed() else listOf(os.historico.last())).forEach { h ->
             Column(Modifier.padding(vertical = 6.dp)) {
                 Text("${h.status.rotulo} · ${dh.format(h.em)}", fontWeight = FontWeight.SemiBold)
                 if (h.obs.isNotBlank()) Text(h.obs, style = MaterialTheme.typography.bodyMedium)
                 Text("por ${h.porNome}", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+/** Título que abre/fecha uma seção longa. */
+@Composable
+private fun Expansivel(titulo: String, aberto: Boolean, alternar: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = alternar).padding(top = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(if (aberto) "Ocultar ▴" else "Ver tudo ▾", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
     }
 }
 

@@ -1,6 +1,9 @@
 package com.syncrodrone.app
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,7 +121,8 @@ internal fun DetalheRegistro(
                 }
             }
         }
-        DetalheOs(os)
+        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir)
+        DetalheOs(os, cabecalho = false)
         financeiro()
         if (os.editadaPorNome.isNotBlank()) {
             Item(
@@ -127,58 +131,86 @@ internal fun DetalheRegistro(
                     if (os.confirmadaPorNome.isNotBlank()) "\nConfirmada por ${os.confirmadaPorNome}" else "",
             )
         }
-        if (os.status.aberta) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Andamento", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        SeloStatus(os.status)
-                    }
-                    Text("Unidade: ${os.unidadeNome}", style = MaterialTheme.typography.bodyMedium)
-                    val prazo = LocalRegras.current.prazoAtraso
-                    if (Inteligencia.atrasada(os, prazo = prazo)) {
-                        Text(
-                            "Atrasada: ${Inteligencia.diasNaOficina(os)} dias úteis na oficina " +
-                                "(limite $prazo). Causa provável: ${Inteligencia.causaAtraso(os)}.",
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    OutlinedButton(onClick = transferir, modifier = Modifier.fillMaxWidth()) { Text("Transferir de unidade") }
-                    if (os.status != StatusOs.Pronto) {
-                        OutlinedButton(onClick = mudarStatus, modifier = Modifier.fillMaxWidth()) { Text("Mudar status") }
-                        if (os.autorizada) {
-                            Button(onClick = finalizar, modifier = Modifier.fillMaxWidth()) { Text("Finalizar serviço") }
-                        } else {
-                            Text(
-                                "Na fila: a manutenção começa depois que o cliente aprovar o orçamento.",
-                                color = Color(0xFF6B4E00),
-                                fontWeight = FontWeight.SemiBold,
-                            )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Topo da OS: status, unidade e atraso numa linha, UMA ação principal (finalizar / entregar)
+ * e o resto em "Mais ações" — para a tela não ficar poluída de botões.
+ */
+@Composable
+private fun CartaoAcoes(
+    os: OrdemServico,
+    sessao: Sessao,
+    historico: Int,
+    editar: () -> Unit,
+    mudarStatus: () -> Unit,
+    finalizar: () -> Unit,
+    entregar: () -> Unit,
+    abrirHistorico: () -> Unit,
+    transferir: () -> Unit,
+) {
+    val pdf = rememberAcoesPdf(os, sessao)
+    var menu by remember { mutableStateOf(false) }
+    val prazo = LocalRegras.current.prazoAtraso
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SeloStatus(os.status)
+                Text(
+                    "  ${os.unidadeNome}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (os.status.aberta && Inteligencia.atrasada(os, prazo = prazo)) {
+                Text(
+                    "Atrasada: ${Inteligencia.diasNaOficina(os)} dias úteis (limite $prazo) · ${Inteligencia.causaAtraso(os)}",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (os.status.aberta && os.status != StatusOs.Pronto && !os.autorizada) {
+                Text(
+                    "Na fila: a manutenção começa depois que o cliente aprovar o orçamento.",
+                    color = Color(0xFF6B4E00),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    os.status == StatusOs.Pronto ->
+                        Button(onClick = entregar, modifier = Modifier.weight(1f)) { Text("Entregar ao cliente") }
+                    os.status.aberta && os.autorizada ->
+                        Button(onClick = finalizar, modifier = Modifier.weight(1f)) { Text("Finalizar serviço") }
+                    os.status.aberta ->
+                        Button(onClick = mudarStatus, modifier = Modifier.weight(1f)) { Text("Mudar status") }
+                    else ->
+                        Button(onClick = pdf.baixar, modifier = Modifier.weight(1f)) { Text("Baixar PDF") }
+                }
+                Box {
+                    OutlinedButton(onClick = { menu = true }) { Text("Mais ações ▾") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        val itens = buildList<Pair<String, () -> Unit>> {
+                            if (os.status.aberta && os.status != StatusOs.Pronto && os.autorizada) add("Mudar status" to mudarStatus)
+                            if (os.status.aberta) add("Transferir de unidade" to transferir)
+                            if (os.serie.isNotBlank()) add("Histórico desta aeronave ($historico OS)" to abrirHistorico)
+                            add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
+                            if (os.status.aberta) add("Baixar PDF" to pdf.baixar)
+                            add("Compartilhar PDF" to pdf.compartilhar)
                         }
-                    } else {
-                        Button(onClick = entregar, modifier = Modifier.fillMaxWidth()) {
-                            Text("Entregar ao cliente (assinatura)")
-                        }
+                        itens.forEach { (t, f) -> DropdownMenuItem(text = { Text(t) }, onClick = { menu = false; f() }) }
                     }
                 }
             }
         }
-        if (os.serie.isNotBlank()) {
-            OutlinedButton(onClick = abrirHistorico, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Text("Histórico desta aeronave ($historico OS)")
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        BotoesPdf(os, sessao)
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = editar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text(if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada")
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 

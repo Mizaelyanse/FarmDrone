@@ -94,3 +94,12 @@ sai() {
   tap "texto=Sair da conta"; sleep 2
 }
 
+
+# Ação da OS: botão principal no topo ou item do "Mais ações ▾"
+acao() {
+  for k in 1 2 3; do adb shell input swipe 540 600 540 1800 200; done
+  dump
+  if python3 "$DIR/ui.py" /tmp/ui.xml "texto=$1" > /dev/null; then tap "texto=$1"
+  else tap "texto=Mais ações ▾"; sleep 1; tap "contem=$1"; fi
+  sleep 2
+}

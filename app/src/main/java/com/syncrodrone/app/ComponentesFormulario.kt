@@ -91,11 +91,12 @@ fun LinhaPeca(
     remover: () -> Unit,
     estoque: List<ItemEstoque>? = null, // plugin Estoque ativo: só peças abastecidas
     sugestoes: List<String> = emptyList(), // sem o plugin: nomes já usados (pode digitar outro)
+    emOutraUnidade: (String) -> String? = { null }, // nome da unidade onde a peça está, se não for nesta
 ) {
     val n = indice + 1
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (estoque != null) {
-            CampoPecaEstoque("Peça $n", peca.nome, estoque, { mudar(peca.copy(nome = it)) }, Modifier.weight(1f))
+            CampoPecaEstoque("Peça $n", peca.nome, estoque, { mudar(peca.copy(nome = it)) }, Modifier.weight(1f), emOutraUnidade)
         } else {
             CampoComSugestoes("Peça $n", peca.nome, sugestoes, { mudar(peca.copy(nome = it)) }, Modifier.weight(1f))
         }
@@ -238,7 +239,14 @@ fun CartaoAlertas(alertas: List<Inteligencia.Alerta>) {
 /** Nome da peça escolhido do estoque da unidade (lupa): só o que foi abastecido. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CampoPecaEstoque(rotulo: String, texto: String, itens: List<ItemEstoque>, mudar: (String) -> Unit, modifier: Modifier) {
+fun CampoPecaEstoque(
+    rotulo: String,
+    texto: String,
+    itens: List<ItemEstoque>,
+    mudar: (String) -> Unit,
+    modifier: Modifier,
+    emOutraUnidade: (String) -> String? = { null },
+) {
     var aberto by remember { mutableStateOf(false) }
     val b = normalizar(texto)
     val sugestoes = itens.filter { it.quantidade > 0 && (b.isEmpty() || normalizar(it.nome).contains(b)) }
@@ -256,7 +264,8 @@ fun CampoPecaEstoque(rotulo: String, texto: String, itens: List<ItemEstoque>, mu
                         when {
                             item != null -> "em estoque: ${item.quantidade}"
                             texto.isBlank() -> "busque no estoque"
-                            else -> "não está no estoque"
+                            sugestoes.isNotEmpty() -> "toque numa peça da lista"
+                            else -> emOutraUnidade(texto)?.let { "só no estoque de $it" } ?: "não está no estoque desta unidade"
                         },
                     )
                 },
