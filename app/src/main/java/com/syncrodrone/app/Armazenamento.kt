@@ -54,6 +54,7 @@ class ArmazenamentoMemoria : Armazenamento {
 internal const val VERSAO_DADOS = 5
 internal const val K_VERSAO = "versao_dados"
 internal const val K_EMPRESAS = "empresas"
+internal const val K_AUDITORIA = "auditoria_"
 internal const val K_USUARIOS = "usuarios:"
 internal const val K_UNIDADES = "unidades:"
 internal const val K_ORDENS = "ordens:"

@@ -46,6 +46,7 @@ fun Servidor.criarItemEstoque(s: Sessao, unidadeId: String, nome: String, quanti
     val item = ItemEstoque(UUID.randomUUID().toString(), unidadeId, n, quantidade, minimo, custo, preco)
     gravarEstoque(s.empresa, itens + item)
     registrarMovimento(s, item, "Entrada", quantidade, quantidade, "Cadastro da peça", 0)
+    auditar(s, "Cadastrou a peça $n no estoque ($quantidade un., ${unidade(s.empresa, unidadeId)?.nome})")
 }
 
 /** Entrada de peças (compra, chegada de encomenda...). */
@@ -54,6 +55,7 @@ fun Servidor.entradaEstoque(s: Sessao, itemId: String, quantidade: Int, obs: Str
     if (quantidade <= 0) throw ErroServidor("Informe a quantidade que está entrando.")
     if (obs.isBlank()) throw ErroServidor("Informe a origem (nota, fornecedor...).")
     mexerEstoque(s, itemId, quantidade, "Entrada", obs.trim(), 0)
+    auditar(s, "Deu entrada de $quantidade un. de ${estoque(s.empresa).firstOrNull { it.id == itemId }?.nome}: ${obs.trim()}")
 }
 
 /** ADM corrige o saldo (contagem física), com motivo. */
@@ -64,6 +66,7 @@ fun Servidor.ajustarEstoque(s: Sessao, itemId: String, novoSaldo: Int, motivo: S
     if (motivo.isBlank()) throw ErroServidor("Informe o motivo do ajuste.")
     val item = estoque(s.empresa).firstOrNull { it.id == itemId } ?: throw ErroServidor("Peça não encontrada.")
     mexerEstoque(s, itemId, novoSaldo - item.quantidade, "Ajuste", motivo.trim(), 0)
+    auditar(s, "Ajustou o saldo de ${item.nome} de ${item.quantidade} para $novoSaldo: ${motivo.trim()}")
 }
 
 fun Servidor.definirPrecos(s: Sessao, itemId: String, custo: Double, preco: Double) {
@@ -71,6 +74,7 @@ fun Servidor.definirPrecos(s: Sessao, itemId: String, custo: Double, preco: Doub
     exigeAdm(s)
     if (custo < 0 || preco <= 0) throw ErroServidor("Informe o custo e o preço de venda.")
     gravarEstoque(s.empresa, estoque(s.empresa).map { if (it.id == itemId) it.copy(custo = custo, preco = preco) else it })
+    auditar(s, "Alterou os preços de ${estoque(s.empresa).firstOrNull { it.id == itemId }?.nome} (custo ${reais(custo)}, venda ${reais(preco)})")
 }
 
 fun Servidor.definirMinimo(s: Sessao, itemId: String, minimo: Int) {
@@ -78,6 +82,7 @@ fun Servidor.definirMinimo(s: Sessao, itemId: String, minimo: Int) {
     exigeAdm(s)
     if (minimo < 0) throw ErroServidor("Estoque mínimo inválido.")
     gravarEstoque(s.empresa, estoque(s.empresa).map { if (it.id == itemId) it.copy(minimo = minimo) else it })
+    auditar(s, "Alterou o estoque mínimo de ${estoque(s.empresa).firstOrNull { it.id == itemId }?.nome} para $minimo")
 }
 
 /** Confere se as peças existem e há saldo na unidade (antes de assinar). */

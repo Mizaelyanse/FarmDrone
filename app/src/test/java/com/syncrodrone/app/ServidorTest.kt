@@ -309,3 +309,25 @@ class RegrasTest {
         assertEquals(listOf("Filtro"), alertas.first { it.titulo == "Mesmo problema" }.verificar)
     }
 }
+
+/** Auditoria: tudo vira registro, só o ADM consulta e a busca acha por pessoa e OS. */
+class AuditoriaTest {
+    @Test fun `acoes ficam registradas com quem fez e so o ADM consulta`() {
+        val c = Cenario()
+        val tec = c.tec
+        val n = c.servidor.salvarOrdem(tec, c.novaOs(tec))
+        c.servidor.mudarStatus(tec, n, StatusOs.EmDiagnostico, "Abrindo o drone")
+        assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "errada") }
+        val adm = c.adm
+        val lista = c.servidor.auditoria(adm)
+        assertTrue(lista.any { it.porNome == "Tiago Tecnico" && it.os == n && it.acao.startsWith("Registrou a OS") })
+        assertTrue(lista.any { it.porNome == "Tiago Tecnico" && it.acao.contains("Em diagnóstico") })
+        assertTrue(lista.any { it.acao.startsWith("Tentativa de entrar com senha errada") })
+        assertEquals("Entrou no app", lista.first().acao) // mais novo primeiro
+        assertTrue(filtrarAuditoria(lista, "tiago diagnostico").isNotEmpty())
+        assertEquals(lista.count { it.os == n }, filtrarAuditoria(lista, "%04d".format(n)).size)
+        assertThrows(ErroServidor::class.java) { c.servidor.auditoria(tec) }
+        // Outra empresa não vê nada disso
+        assertTrue(c.servidor.auditoria(c.servidor.entrar("Oficina B", "admin", "b12345")).none { it.porNome == "Tiago Tecnico" })
+    }
+}

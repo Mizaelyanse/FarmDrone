@@ -59,14 +59,20 @@ fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: Strin
         ?: throw ErroServidor("Empresa não encontrada.")
     val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) && !it.excluido }
         ?: throw ErroServidor("Usuário ou senha incorretos.")
-    verificarSenha(empresa.codigo, u.id, senha)?.let { throw ErroServidor(it) }
+    verificarSenha(empresa.codigo, u.id, senha)?.let {
+        auditar(empresa.codigo, u.nome, u.papel.rotulo, "Tentativa de entrar com senha errada ($it)")
+        throw ErroServidor(it)
+    }
     if (!empresa.ativa) throw ErroServidor("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.")
     if (!u.ativo) throw ErroServidor("Usuário bloqueado. Fale com o administrador da empresa.")
     dados.gravar(S_EMPRESA to empresa.codigo, S_USUARIO to u.id)
-    return sessaoDe(empresa, u)
+    return sessaoDe(empresa, u).also { auditar(it, "Entrou no app") }
 }
 
-fun Servidor.sair() = dados.gravar(S_EMPRESA to null, S_USUARIO to null)
+fun Servidor.sair() {
+    sessaoAtual()?.let { auditar(it, "Saiu do app") }
+    dados.gravar(S_EMPRESA to null, S_USUARIO to null)
+}
 
 internal fun Servidor.sessaoDe(e: Empresa, u: Usuario) =
     Sessao(e.codigo, e.nome, u.id, u.login, u.nome, u.papel, u.unidadeId)

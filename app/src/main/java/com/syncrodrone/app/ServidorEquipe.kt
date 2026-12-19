@@ -38,6 +38,7 @@ fun Servidor.criarTecnico(s: Sessao, nome: String, login: String, senha: String,
         s.empresa,
         lista + Usuario(UUID.randomUUID().toString(), s.empresa, l, nome.trim(), Papel.TECNICO, true, sal, hash, unidadeId),
     )
+    auditar(s, "Cadastrou o técnico ${nome.trim()} (${unidade(s.empresa, unidadeId)?.nome})")
 }
 
 /** ADM muda nome, usuário, senha (se informada) e bloqueio de um técnico. */
@@ -56,6 +57,7 @@ fun Servidor.editarTecnico(s: Sessao, id: String, nome: String, login: String, n
         novo = novo.copy(sal = sal, hash = hash, falhas = 0, esperaAte = 0, travado = false)
     }
     salvarUsuarios(s.empresa, lista.map { if (it.id == id) novo else it })
+    auditar(s, "Alterou o técnico ${nome.trim()}" + (if (novaSenha.isNotEmpty()) ", com senha nova" else "") + (if (ativo != atual.ativo) (if (ativo) ", desbloqueado" else ", bloqueado") else ""))
 }
 
 fun Servidor.unidades(empresa: String): List<Unidade> {
@@ -75,6 +77,7 @@ fun Servidor.criarUnidade(s: Sessao, nome: String): Unidade {
     if (lista.any { normalizar(it.nome) == normalizar(n) }) throw ErroServidor("Já existe uma unidade com esse nome.")
     val u = Unidade(UUID.randomUUID().toString(), n)
     gravarUnidades(s.empresa, lista + u)
+    auditar(s, "Criou a unidade $n")
     return u
 }
 
@@ -87,6 +90,7 @@ fun Servidor.renomearUnidade(s: Sessao, id: String, nome: String) {
     gravarUnidades(s.empresa, lista.map { if (it.id == id) it.copy(nome = n) else it })
     // OS abertas passam a mostrar o nome novo
     gravarOrdens(s, ordens(s).map { if (it.unidadeId == id && it.status.aberta) it.copy(unidadeNome = n) else it })
+    auditar(s, "Renomeou uma unidade para $n")
 }
 
 internal fun Servidor.gravarUnidades(empresa: String, lista: List<Unidade>) {
@@ -155,6 +159,7 @@ fun Servidor.destravar(s: Sessao, usuarioId: String) {
     val u = lista.firstOrNull { it.id == usuarioId } ?: throw ErroServidor("Usuário não encontrado.")
     if (u.papel == Papel.ADM) throw ErroServidor("Administrador travado só o suporte SYNCRONAG destrava.")
     salvarUsuarios(s.empresa, lista.map { if (it.id == usuarioId) it.copy(falhas = 0, esperaAte = 0, travado = false) else it })
+    auditar(s, "Destravou a senha de ${u.nome}")
 }
 
 /** Suporte: administradores travados de todas as empresas. */
@@ -175,6 +180,7 @@ fun Servidor.trocarMinhaSenha(s: Sessao, atual: String, nova: String, repetir: S
     validaSenha(nova)
     val (sal, hash) = gerarHash(nova)
     salvarUsuarios(s.empresa, usuarios(s.empresa).map { if (it.id == s.usuarioId) it.copy(sal = sal, hash = hash) else it })
+    auditar(s, "Trocou a própria senha")
 }
 
 internal fun Servidor.validaUsuario(lista: List<Usuario>, id: String?, nome: String, login: String) {
@@ -235,6 +241,7 @@ fun Servidor.pedirExclusaoConta(s: Sessao, contato: String, motivo: String) {
     gravarPedidosExclusao(pedidosExclusao() + p)
     novoAviso(EMPRESA_SUPORTE, 0, "Pedido de exclusão de conta", "${s.nome} (${s.empresaNome}). Contato: ${contato.trim()}")
     if (!s.adm) novoAviso(s.empresa, 0, "Pedido de exclusão de conta", "${s.nome} pediu a exclusão da conta à SYNCRONAG.")
+    auditar(s, "Pediu a exclusão da própria conta à SYNCRONAG")
 }
 
 fun Servidor.pedidosExclusao(): List<PedidoExclusao> {
@@ -312,6 +319,7 @@ fun Servidor.salvarRegras(s: Sessao, r: RegrasOficina) {
         .put("categorias", JSONObject().apply { cats.forEach { (k, v) -> put(k.trim(), JSONArray(v.map { it.trim() }.filter { it.isNotBlank() })) } })
         .put("checklist", JSONArray(chk))
     dados.gravar(K_REGRAS + s.empresa to o.toString())
+    auditar(s, "Alterou as regras da oficina (prazo ${r.prazoAtraso} dias úteis, retorno ${r.retornoDias} dias)")
 }
 
 // ---------- Nome da empresa e do próprio ADM ----------
@@ -329,6 +337,7 @@ fun Servidor.renomearEmpresa(s: Sessao, nome: String): Sessao {
     }
     todas.getJSONObject(s.empresa).put("nome", n)
     dados.gravar(K_EMPRESAS to todas.toString())
+    auditar(s, "Mudou o nome da empresa de ${s.empresaNome} para $n")
     return s.copy(empresaNome = n)
 }
 
@@ -339,6 +348,7 @@ fun Servidor.mudarMeuNome(s: Sessao, nome: String): Sessao {
     val eu = lista.firstOrNull { it.id == s.usuarioId } ?: throw ErroServidor("Usuário não encontrado.")
     validaUsuario(lista, eu.id, nome, eu.login)
     salvarUsuarios(s.empresa, lista.map { if (it.id == eu.id) it.copy(nome = nome.trim()) else it })
+    auditar(s, "Mudou o próprio nome de ${s.nome} para ${nome.trim()}")
     return s.copy(nome = nome.trim())
 }
 

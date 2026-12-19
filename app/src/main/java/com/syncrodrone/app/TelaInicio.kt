@@ -217,7 +217,7 @@ fun TelaInicio(
                     }
                 }
 
-                // Mais opções (como no modelo): só as configurações do usuário
+                // Mais opções (como no modelo): configurações do usuário e auditoria (ADM)
                 Spacer(Modifier.height(24.dp))
                 Row(
                     Modifier.fillMaxWidth().clickable { maisOpcoes = !maisOpcoes }.padding(vertical = 14.dp),
@@ -228,6 +228,7 @@ fun TelaInicio(
                 }
                 if (maisOpcoes) {
                     OpcaoLista("Configurações") { abrir(Tela.Configuracoes) }
+                    if (sessao.adm) OpcaoLista("Auditoria") { abrir(Tela.Auditoria) }
                 }
                 Spacer(Modifier.height(72.dp)) // espaço para o cadeado não cobrir nada
             }

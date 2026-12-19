@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -168,6 +168,11 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 Tela.Plugins -> TelaPlugins(servidor, s, voltar) { versaoPlugins++ }
                 Tela.Estoque -> TelaEstoque(servidor, s, voltar)
                 Tela.Financeiro -> TelaFinanceiro(servidor, s, voltar) { n ->
+                    abrirNosRegistros = n
+                    estados.removeState(Tela.Registros.name)
+                    tela = Tela.Registros
+                }
+                Tela.Auditoria -> TelaAuditoria(servidor, s, voltar) { n ->
                     abrirNosRegistros = n
                     estados.removeState(Tela.Registros.name)
                     tela = Tela.Registros

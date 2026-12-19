@@ -16,6 +16,7 @@ fun Servidor.definirValorHora(s: Sessao, unidadeId: String, valor: Double) {
     if (valor <= 0) throw ErroServidor("Informe o valor da hora.")
     val o = JSONObject((dados.texto(K_VALOR_HORA + s.empresa) ?: "{}")).put(unidadeId, valor)
     dados.gravar(K_VALOR_HORA + s.empresa to o.toString())
+    auditar(s, "Alterou o valor da hora de ${unidade(s.empresa, unidadeId)?.nome} para ${reais(valor)}")
 }
 
 /** Peças da OS com o preço atual do estoque da unidade (o orçamento se monta sozinho). */
@@ -35,6 +36,7 @@ fun Servidor.definirOrcamento(s: Sessao, numero: Int, minutos: Int, desconto: Do
         if (it.orcamento?.aprovado == true) throw ErroServidor("O orçamento já foi aprovado.")
         it.copy(orcamento = (it.orcamento ?: Orcamento()).copy(minutosEstimados = minutos, desconto = desconto, recusadoEm = 0, recusadoMotivo = ""))
     }
+    auditar(s, "Montou o orçamento (${formatarHoras(minutos)} de mão de obra)", numero)
 }
 
 fun Servidor.marcarOrcamentoEnviado(s: Sessao, numero: Int) {
@@ -45,6 +47,7 @@ fun Servidor.marcarOrcamentoEnviado(s: Sessao, numero: Int) {
             historico = it.historico + EventoStatus(it.status, "Orçamento enviado ao cliente", s.nome, agora()),
         )
     }
+    auditar(s, "Marcou o orçamento como enviado ao cliente", numero)
 }
 
 /** Cliente aprovou: valores congelados e a OS fica autorizada para manutenção. */
@@ -69,6 +72,7 @@ fun Servidor.aprovarOrcamento(s: Sessao, numero: Int, nome: String, via: String)
             ),
         )
     }
+    auditar(s, "Registrou a aprovação do orçamento por ${nome.trim()} ($via)", numero)
 }
 
 fun Servidor.recusarOrcamento(s: Sessao, numero: Int, motivo: String) {
@@ -80,6 +84,7 @@ fun Servidor.recusarOrcamento(s: Sessao, numero: Int, motivo: String) {
             historico = it.historico + EventoStatus(it.status, "Orçamento recusado: ${motivo.trim()}", s.nome, agora()),
         )
     }
+    auditar(s, "Registrou a recusa do orçamento: ${motivo.trim()}", numero)
 }
 
 /** ADM lança um pagamento (pode ser parcial). */
@@ -91,6 +96,7 @@ fun Servidor.registrarPagamento(s: Sessao, numero: Int, valor: Double, forma: Fo
         if (valor > c.saldo + 0.005) throw ErroServidor("Valor maior que o saldo (${reais(c.saldo)}).")
         it.copy(cobranca = c.copy(pagamentos = c.pagamentos + Pagamento(valor, forma, agora(), s.nome, obs.trim())))
     }
+    auditar(s, "Registrou pagamento de ${reais(valor)} (${forma.rotulo})", numero)
 }
 
 /** Congela os valores reais ao finalizar (preço do orçamento aprovado quando houver). */

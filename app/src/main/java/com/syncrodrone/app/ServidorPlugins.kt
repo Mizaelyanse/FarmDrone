@@ -26,6 +26,7 @@ fun Servidor.pedirPlugin(s: Sessao, plugin: String) {
     val lista = pedidos().filterNot { it.empresa == s.empresa && it.plugin == plugin } +
         PedidoPlugin(s.empresa, s.empresaNome, plugin, StatusPlugin.Pendente, s.nome, agora(), "", 0)
     gravarPedidos(lista)
+    auditar(s, "Pediu o plugin ${PLUGINS.first { it.id == plugin }.nome}")
 }
 
 fun Servidor.pedidos(): List<PedidoPlugin> {
@@ -56,6 +57,7 @@ fun Servidor.responderPedido(s: Sessao, empresa: String, plugin: String, aprovar
         if (aprovar) "A SYNCRONAG liberou o plugin. O menu já está disponível."
         else "Fale com a SYNCRONAG para saber mais.",
     )
+    auditar(empresa, "SYNCRONAG", "Suporte", if (aprovar) "Liberou o plugin $nome" else "Recusou o plugin $nome")
 }
 
 internal fun Servidor.gravarPedidos(lista: List<PedidoPlugin>) {

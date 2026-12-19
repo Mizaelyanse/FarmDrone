@@ -23,6 +23,7 @@ fun Servidor.transferirUnidade(s: Sessao, numero: Int, unidadeId: String, obs: S
         )
     }
     avisar(s, numero, "OS nº %04d mudou de unidade".format(numero), "De $origem para ${destino.nome}. ${obs.trim()} (${s.nome})")
+    auditar(s, "Transferiu a OS de $origem para ${destino.nome}: ${obs.trim()}", numero)
 }
 
 fun Servidor.ordens(s: Sessao): List<OrdemServico> {
@@ -57,6 +58,7 @@ fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
     alertas.filter { it.avisarAdm }.forEach {
         novoAviso(s.empresa, numero, "⚠ ${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}")
     }
+    auditar(s, "Registrou a OS (${os.cliente} — ${os.aeronave}, ${unidade.nome})", numero)
     return numero
 }
 
@@ -85,6 +87,7 @@ fun Servidor.editarOrdem(s: Sessao, numero: Int, editada: OrdemServico): Boolean
     gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
     if (s.adm) movimentarPecasOs(s, numero, atual.unidadeId, sai = editada.pecas, volta = atual.pecas)
     avisar(s, numero, "Edição aguardando confirmação", "OS nº ${"%04d".format(numero)} (${atual.cliente}) editada por ${s.nome}.")
+    auditar(s, if (s.adm) "Editou os dados de entrada da OS" else "Editou a OS (aguardando confirmação do ADM)", numero)
     return !s.adm
 }
 
@@ -102,6 +105,7 @@ fun Servidor.confirmarEdicao(s: Sessao, numero: Int) {
     )
     gravarOrdens(s, lista.map { if (it.numero == numero) aplicada else it })
     movimentarPecasOs(s, numero, atual.unidadeId, sai = p.pecas, volta = atual.pecas)
+    auditar(s, "Confirmou a edição de ${atual.propostaPorNome}", numero)
 }
 
 /** ADM descarta a edição pendente: a OS continua como estava. */
@@ -112,6 +116,7 @@ fun Servidor.recusarEdicao(s: Sessao, numero: Int) {
         s,
         lista.map { if (it.numero == numero) it.copy(proposta = null, propostaPorNome = "", propostaEm = 0) else it },
     )
+    auditar(s, "Recusou a edição pendente", numero)
 }
 
 /** Técnico ou ADM muda o andamento (com observação do que falta). */
@@ -128,6 +133,7 @@ fun Servidor.mudarStatus(s: Sessao, numero: Int, status: StatusOs, obs: String) 
         s, numero, "OS nº %04d: ${status.rotulo}".format(numero),
         "${os.cliente} — ${os.aeronave}" + (if (obs.isNotBlank()) ". ${obs.trim()}" else "") + " (${s.nome})",
     )
+    auditar(s, "Mudou o status para ${status.rotulo}: ${obs.trim()}", numero)
 }
 
 /** Fecha o serviço (já assinado pelo mecânico): a OS fica Pronta para entrega. */
@@ -150,6 +156,7 @@ fun Servidor.finalizar(s: Sessao, numero: Int, f: Finalizacao) {
         s, numero, "OS nº %04d pronta para entrega".format(numero),
         "${os.cliente} — ${os.aeronave}. Finalizada por ${f.tecnicoNome} (${formatarHoras(f.minutosMaoDeObra)}).",
     )
+    auditar(s, "Finalizou o serviço (assinado por ${f.tecnicoNome}, ${formatarHoras(f.minutosMaoDeObra)})", numero)
 }
 
 /** Cliente assinou na tela e retirou o drone. */
@@ -164,6 +171,7 @@ fun Servidor.entregar(s: Sessao, numero: Int, retiradoPor: String, assinatura: S
         )
     }
     avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por ${retiradoPor.trim()}. Entrega registrada por ${s.nome}.")
+    auditar(s, "Entregou ao cliente (retirado por ${retiradoPor.trim()})", numero)
 }
 
 internal fun Servidor.atualizar(s: Sessao, numero: Int, mudar: (OrdemServico) -> OrdemServico) {
