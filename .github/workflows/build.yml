@@ -23,6 +23,10 @@ jobs:
 
       # Testes automáticos das regras (login, empresas, permissões, OS, estoque,
       # financeiro, alertas). Se algum falhar, o APK não é gerado.
+      # A página da política (GitHub Pages) precisa estar igual ao PRIVACIDADE.md
+      - name: Política publicada em dia
+        run: python3 scripts/gerar_politica.py && git diff --exit-code docs/index.html
+
       - name: Testes e compilação
         run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
