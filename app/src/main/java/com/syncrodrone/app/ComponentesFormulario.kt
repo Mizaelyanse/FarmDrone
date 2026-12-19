@@ -90,19 +90,14 @@ fun LinhaPeca(
     mudar: (Peca) -> Unit,
     remover: () -> Unit,
     estoque: List<ItemEstoque>? = null, // plugin Estoque ativo: só peças abastecidas
+    sugestoes: List<String> = emptyList(), // sem o plugin: nomes já usados (pode digitar outro)
 ) {
     val n = indice + 1
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (estoque != null) {
             CampoPecaEstoque("Peça $n", peca.nome, estoque, { mudar(peca.copy(nome = it)) }, Modifier.weight(1f))
         } else {
-            OutlinedTextField(
-                value = peca.nome,
-                onValueChange = { mudar(peca.copy(nome = it)) },
-                label = { Text("Peça $n") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
+            CampoComSugestoes("Peça $n", peca.nome, sugestoes, { mudar(peca.copy(nome = it)) }, Modifier.weight(1f))
         }
         // Quantidade de unidades trocadas
         IconButton(
@@ -275,6 +270,29 @@ fun CampoPecaEstoque(rotulo: String, texto: String, itens: List<ItemEstoque>, mu
                         onClick = { mudar(i.nome); aberto = false },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Campo de texto livre que sugere nomes já usados (mantém os nomes padronizados). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CampoComSugestoes(rotulo: String, texto: String, opcoes: List<String>, mudar: (String) -> Unit, modifier: Modifier) {
+    var aberto by remember { mutableStateOf(false) }
+    val b = normalizar(texto)
+    val lista = opcoes.filter { b.length >= 2 && normalizar(it).contains(b) && normalizar(it) != b }.take(6)
+    Box(modifier) {
+        ExposedDropdownMenuBox(expanded = aberto && lista.isNotEmpty(), onExpandedChange = { aberto = it }) {
+            OutlinedTextField(
+                value = texto,
+                onValueChange = { mudar(it); aberto = true },
+                label = { Text(rotulo) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable),
+            )
+            ExposedDropdownMenu(expanded = aberto && lista.isNotEmpty(), onDismissRequest = { aberto = false }) {
+                lista.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { mudar(o); aberto = false }) }
             }
         }
     }

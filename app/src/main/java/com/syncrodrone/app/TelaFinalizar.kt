@@ -89,6 +89,7 @@ fun TelaFinalizar(
     var assinando by remember { mutableStateOf(false) }
 
     val assinantes = remember { servidor.assinantes(sessao) }
+    val pecasConhecidas = remember { servidor.pecasUsadas(sessao) }
     val estoqueUnidade = remember {
         if (servidor.pluginAtivo(sessao.empresa, "estoque")) servidor.estoqueDaUnidade(sessao.empresa, os.unidadeId) else null
     }
@@ -179,7 +180,7 @@ fun TelaFinalizar(
             }
             if (!semExtras) {
                 extras.forEachIndexed { i, p ->
-                    LinhaPeca(i, p, podeRemover = true, mudar = { extras[i] = it }, remover = { extras.removeAt(i) }, estoque = estoqueUnidade)
+                    LinhaPeca(i, p, podeRemover = true, mudar = { extras[i] = it }, remover = { extras.removeAt(i) }, estoque = estoqueUnidade, sugestoes = pecasConhecidas)
                 }
                 OutlinedButton(onClick = { extras.add(Peca("", 1)) }) {
                     Icon(Icons.Filled.Add, contentDescription = null)

@@ -1,5 +1,8 @@
 package com.syncrodrone.app
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -85,6 +88,7 @@ fun TelaOrdemServico(
     val comEstoque = remember { servidor.pluginAtivo(sessao.empresa, "estoque") }
     val unidadeDaOs = editando?.unidadeId ?: unidadeId
     val estoqueUnidade = remember(unidadeDaOs) { if (comEstoque) servidor.estoqueDaUnidade(sessao.empresa, unidadeDaOs) else null }
+    val pecasConhecidas = remember { servidor.pecasUsadas(sessao) }
     val fotos = rememberSaveable(
         saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() }),
     ) { mutableStateListOf() }
@@ -156,6 +160,32 @@ fun TelaOrdemServico(
                         .clickable(onClickLabel = "Escolher data") { escolhendoData = true },
                 )
             }
+            // Nº de série primeiro: se a aeronave já passou pela oficina, preenche o resto
+            OutlinedTextField(
+                value = serie,
+                onValueChange = { serie = it },
+                label = { Text("Nº de série") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val conhecida = remember(serie) { if (editando == null) servidor.ultimaDaSerie(sessao, serie) else null }
+            if (conhecida != null && (aeronave != conhecida.aeronave || cliente != conhecida.cliente || telefone != conhecida.telefone)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Aeronave conhecida (OS nº %04d)".format(conhecida.numero), fontWeight = FontWeight.SemiBold)
+                            Text("${conhecida.aeronave} · ${conhecida.cliente} · ${conhecida.telefone}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = {
+                            aeronave = conhecida.aeronave; cliente = conhecida.cliente; telefone = conhecida.telefone
+                        }) { Text("Preencher") }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = cliente,
                 onValueChange = { cliente = it },
@@ -178,14 +208,6 @@ fun TelaOrdemServico(
                 label = { Text("Aeronave (modelo)") },
                 placeholder = { Text("Ex.: DJI Agras T40") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = serie,
-                onValueChange = { serie = it },
-                label = { Text("Nº de série") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -240,6 +262,7 @@ fun TelaOrdemServico(
                         mudar = { pecas[i] = it },
                         remover = { pecas.removeAt(i) },
                         estoque = estoqueUnidade,
+                        sugestoes = pecasConhecidas,
                     )
                 }
                 OutlinedButton(onClick = { pecas.add(Peca("", 1)) }) {

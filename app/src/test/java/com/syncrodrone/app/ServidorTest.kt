@@ -251,3 +251,17 @@ class PrivacidadeTest {
         assertEquals("Copie PRIVACIDADE.md para app/src/main/res/raw/privacidade.md", doRepo, doApp)
     }
 }
+
+/** Ajudas de preenchimento. */
+class PreenchimentoTest {
+    @Test fun `serie conhecida traz a ultima OS e pecas usadas vem padronizadas`() {
+        val c = Cenario()
+        c.servidor.salvarOrdem(c.tec, c.novaOs(serie = "ABC-1", pecas = listOf(Peca("Hélice 54 pol", 2))))
+        c.servidor.salvarOrdem(c.tec, c.novaOs(serie = "XYZ-9", pecas = listOf(Peca("helice 54 pol", 1), Peca("Motor", 1))))
+        c.servidor.salvarOrdem(c.tec, c.novaOs(serie = "XYZ-10", pecas = listOf(Peca("Hélice 54 pol", 1))))
+        assertEquals("ABC-1", c.servidor.ultimaDaSerie(c.tec, " abc-1 ")!!.serie)
+        assertNull(c.servidor.ultimaDaSerie(c.tec, "NAO-EXISTE"))
+        val pecas = c.servidor.pecasUsadas(c.tec)
+        assertEquals(listOf("Hélice 54 pol", "Motor"), pecas) // mesma peça escrita de jeitos diferentes conta uma vez
+    }
+}

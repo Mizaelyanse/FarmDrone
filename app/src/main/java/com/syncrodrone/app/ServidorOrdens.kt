@@ -178,3 +178,19 @@ internal fun Servidor.gravarOrdens(s: Sessao, lista: List<OrdemServico>) {
     lista.sortedBy { it.numero }.forEach { arr.put(jsonDe(it)) }
     dados.gravar(K_ORDENS + s.empresa to arr.toString())
 }
+
+// ---------- Ajudas para o preenchimento ----------
+
+/** Última OS da aeronave (pelo nº de série), para preencher modelo, cliente e telefone. */
+fun Servidor.ultimaDaSerie(s: Sessao, serie: String): OrdemServico? {
+    val n = normalizar(serie)
+    if (n.length < 3) return null
+    return ordens(s).filter { normalizar(it.serie) == n }.maxByOrNull { it.data }
+}
+
+/** Nomes de peças já usados na empresa (mais usados primeiro), para padronizar os nomes. */
+fun Servidor.pecasUsadas(s: Sessao): List<String> =
+    ordens(s).flatMap { it.pecas + (it.finalizacao?.pecasExtras ?: emptyList()) }
+        .groupBy { normalizar(it.nome) }
+        .entries.sortedByDescending { it.value.size }
+        .map { e -> e.value.groupingBy { it.nome.trim() }.eachCount().maxBy { it.value }.key }
