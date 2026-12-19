@@ -26,9 +26,11 @@ adb shell am start -n $PKG/.MainActivity
 sleep 0.5
 # Tela de abertura (aparece rápido, por isso sem esperar)
 n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_abertura.png"
+# Primeira abertura: "Criado por Black Block" (5 s) e a logo (2 s)
+sleep 9
 sleep 8
 print login
-tap "texto=Política de privacidade"; sleep 2
+tap "desc=Política de privacidade"; sleep 2
 print politica_privacidade
 voltar
 

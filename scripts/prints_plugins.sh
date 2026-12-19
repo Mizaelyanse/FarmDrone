@@ -23,7 +23,7 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb push "$DIR/foto_teste.jpg" /sdcard/Pictures/drone_teste.jpg
 adb shell content call --method scan_volume --uri content://media --arg external_primary > /dev/null 2>&1
 adb shell am start -n $PKG/.MainActivity
-sleep 10
+sleep 16 # inclui a abertura da primeira vez (7 s)
 
 # 1. ADM pede o plugin Estoque
 entra "Oficina Demo" "admin" "admin123"
