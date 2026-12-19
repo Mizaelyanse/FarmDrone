@@ -209,7 +209,7 @@ fun EscolherCategoria(atual: String, escolher: (String) -> Unit) {
             Text("Categoria do problema: " + atual.ifBlank { "escolha" } + "  ▾")
         }
         DropdownMenu(expanded = aberto, onDismissRequest = { aberto = false }) {
-            Inteligencia.CATEGORIAS.keys.forEach { c ->
+            LocalRegras.current.categorias.keys.forEach { c ->
                 DropdownMenuItem(text = { Text(c) }, onClick = { escolher(c); aberto = false })
             }
         }

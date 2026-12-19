@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,7 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Avisos }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -134,54 +135,61 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         if (destino == Tela.Inicio) estados.removeState(Tela.OrdemServico.name)
         tela = destino
     }
-    val voltar = { ir(if (tela == Tela.Equipe) Tela.Configuracoes else Tela.Inicio) }
+    val voltar = { ir(if (tela == Tela.Equipe || tela == Tela.Regras) Tela.Configuracoes else Tela.Inicio) }
     BackHandler(enabled = tela != Tela.Inicio) { voltar() }
 
-    estados.SaveableStateProvider(tela.name) {
-        when (tela) {
-            Tela.Inicio -> TelaInicio(
-                s,
-                pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
-                abertas = servidor.ordens(s).filter { it.status.aberta },
-                avisosNovos = avisosNovos,
-                estoqueAtivo = estoqueAtivo,
-                abrir = { ir(it) },
-            )
-            Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
-            Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
-            Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
-            Tela.Graficos -> TelaGraficos(servidor, s, voltar)
-            Tela.Plugins -> TelaPlugins(servidor, s, voltar) { versaoPlugins++ }
-            Tela.Estoque -> TelaEstoque(servidor, s, voltar)
-            Tela.Financeiro -> TelaFinanceiro(servidor, s, voltar) { n ->
-                abrirNosRegistros = n
-                estados.removeState(Tela.Registros.name)
-                tela = Tela.Registros
+    // Regras da oficina (prazos, categorias, checklist) para todas as telas
+    var versaoRegras by remember { mutableIntStateOf(0) }
+    val regras = remember(s.empresa, versaoRegras) { servidor.regras(s.empresa) }
+    CompositionLocalProvider(LocalRegras provides regras) {
+        estados.SaveableStateProvider(tela.name) {
+            when (tela) {
+                Tela.Inicio -> TelaInicio(
+                    s,
+                    pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
+                    abertas = servidor.ordens(s).filter { it.status.aberta },
+                    avisosNovos = avisosNovos,
+                    estoqueAtivo = estoqueAtivo,
+                    abrir = { ir(it) },
+                )
+                Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
+                Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
+                Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
+                Tela.Graficos -> TelaGraficos(servidor, s, voltar)
+                Tela.Regras -> TelaRegras(servidor, s, { ir(Tela.Configuracoes) }) { versaoRegras++ }
+                Tela.Plugins -> TelaPlugins(servidor, s, voltar) { versaoPlugins++ }
+                Tela.Estoque -> TelaEstoque(servidor, s, voltar)
+                Tela.Financeiro -> TelaFinanceiro(servidor, s, voltar) { n ->
+                    abrirNosRegistros = n
+                    estados.removeState(Tela.Registros.name)
+                    tela = Tela.Registros
+                }
+                Tela.Avisos -> TelaAvisos(servidor, s, voltar) { n ->
+                    abrirNosRegistros = n
+                    estados.removeState(Tela.Registros.name)
+                    tela = Tela.Registros
+                }
+                Tela.Configuracoes -> TelaConfiguracoes(
+                    sessao = s,
+                    voltar = voltar,
+                    abrirEquipe = { ir(Tela.Equipe) },
+                    abrirRegras = { ir(Tela.Regras) },
+                    trocarLogo = { servidor.definirLogo(context, s, it) },
+                    pedirExclusao = { contato, motivo ->
+                        try { servidor.pedirExclusaoConta(s, contato, motivo); null } catch (e: ErroServidor) { e.message }
+                    },
+                    trocarSenha = { atual, nova, repetir ->
+                        try { servidor.trocarMinhaSenha(s, atual, nova, repetir); null } catch (e: ErroServidor) { e.message }
+                    },
+                    sair = {
+                        servidor.sair()
+                        // Nada do que foi digitado (buscas, formulários) passa para o próximo login
+                        Tela.entries.forEach { estados.removeState(it.name) }
+                        sessao = null
+                    },
+                )
+                Tela.Equipe -> TelaEquipe(servidor, s, voltar)
             }
-            Tela.Avisos -> TelaAvisos(servidor, s, voltar) { n ->
-                abrirNosRegistros = n
-                estados.removeState(Tela.Registros.name)
-                tela = Tela.Registros
-            }
-            Tela.Configuracoes -> TelaConfiguracoes(
-                sessao = s,
-                voltar = voltar,
-                abrirEquipe = { ir(Tela.Equipe) },
-                trocarLogo = { servidor.definirLogo(context, s, it) },
-                pedirExclusao = { contato, motivo ->
-                    try { servidor.pedirExclusaoConta(s, contato, motivo); null } catch (e: ErroServidor) { e.message }
-                },
-                trocarSenha = { atual, nova, repetir ->
-                    try { servidor.trocarMinhaSenha(s, atual, nova, repetir); null } catch (e: ErroServidor) { e.message }
-                },
-                sair = {
-                    servidor.sair()
-                    // Nada do que foi digitado (buscas, formulários) passa para o próximo login
-                    Tela.entries.forEach { estados.removeState(it.name) }
-                    sessao = null
-                },
-            )
-            Tela.Equipe -> TelaEquipe(servidor, s, voltar)
         }
     }
 }

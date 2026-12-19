@@ -279,6 +279,7 @@ fun TelaOrdemServico(
                 if (semPecas) emptyList() else pecas.toList(),
                 historicoEmpresa,
                 ignorarNumero = editando?.numero ?: -1,
+                regras = LocalRegras.current,
             )
             if (alertas.isNotEmpty()) CartaoAlertas(alertas)
 

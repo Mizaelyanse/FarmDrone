@@ -138,10 +138,11 @@ internal fun DetalheRegistro(
                         SeloStatus(os.status)
                     }
                     Text("Unidade: ${os.unidadeNome}", style = MaterialTheme.typography.bodyMedium)
-                    if (Inteligencia.atrasada(os)) {
+                    val prazo = LocalRegras.current.prazoAtraso
+                    if (Inteligencia.atrasada(os, prazo = prazo)) {
                         Text(
                             "Atrasada: ${Inteligencia.diasNaOficina(os)} dias úteis na oficina " +
-                                "(limite ${Inteligencia.ATRASO_DIAS_UTEIS}). Causa provável: ${Inteligencia.causaAtraso(os)}.",
+                                "(limite $prazo). Causa provável: ${Inteligencia.causaAtraso(os)}.",
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.SemiBold,
                         )

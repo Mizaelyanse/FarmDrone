@@ -90,6 +90,7 @@ fun TelaFinalizar(
 
     val assinantes = remember { servidor.assinantes(sessao) }
     val pecasConhecidas = remember { servidor.pecasUsadas(sessao) }
+    val checklistDaOficina = LocalRegras.current.checklist
     val estoqueUnidade = remember {
         if (servidor.pluginAtivo(sessao.empresa, "estoque")) servidor.estoqueDaUnidade(sessao.empresa, os.unidadeId) else null
     }
@@ -148,7 +149,7 @@ fun TelaFinalizar(
             if (preventiva) {
                 Titulo("Checklist da preventiva")
                 Text("Responda todos os itens.", style = MaterialTheme.typography.bodySmall)
-                CHECKLIST_PREVENTIVA.forEach { item ->
+                checklistDaOficina.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(item, Modifier.weight(1f))
                         FilterChip(
@@ -210,7 +211,7 @@ fun TelaFinalizar(
                         (minutos.toIntOrNull() ?: 0) >= 60 -> "Minutos devem ser de 0 a 59."
                         testeVoo == null -> "Informe se o teste de voo foi realizado."
                         testeObs.isBlank() -> "Escreva a observação do teste de voo."
-                        preventiva && CHECKLIST_PREVENTIVA.any { it !in marcados && it !in problemas } ->
+                        preventiva && checklistDaOficina.any { it !in marcados && it !in problemas } ->
                             "Responda todos os itens do checklist (OK ou Problema)."
                         !semExtras && extras.isEmpty() -> "Adicione as peças adicionais ou marque \"Nenhuma peça adicional\"."
                         !semExtras && extras.any { it.nome.isBlank() } -> "Preencha o nome de todas as peças adicionais."
@@ -243,7 +244,7 @@ fun TelaFinalizar(
                         minutosMaoDeObra = totalMin,
                         testeVoo = testeVoo == true,
                         testeVooObs = testeObs.trim(),
-                        checklist = if (preventiva) CHECKLIST_PREVENTIVA.map { ItemChecklist(it, it in marcados) } else emptyList(),
+                        checklist = if (preventiva) checklistDaOficina.map { ItemChecklist(it, it in marcados) } else emptyList(),
                         pecasExtras = if (semExtras) emptyList() else extras.map { it.copy(nome = it.nome.trim()) },
                         observacao = observacao.trim(),
                         tecnicoId = tecnico.id,

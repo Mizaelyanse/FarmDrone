@@ -270,6 +270,7 @@ fun TelaConfiguracoes(
     sessao: Sessao,
     voltar: () -> Unit,
     abrirEquipe: () -> Unit,
+    abrirRegras: () -> Unit,
     trocarLogo: (android.net.Uri) -> Boolean,
     /** Troca a própria senha (atual, nova, repetir): null = ok; senão, a mensagem de erro. */
     trocarSenha: (String, String, String) -> String?,
@@ -318,6 +319,19 @@ fun TelaConfiguracoes(
                 Column(Modifier.padding(16.dp)) {
                     Text("Técnicos e unidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("Unidades, técnicos, senhas e bloqueio", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Card(
+                onClick = abrirRegras,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Regras da oficina", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Prazos, categorias de problema e checklist", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

@@ -278,3 +278,38 @@ private fun Servidor.gravarPedidosExclusao(lista: List<PedidoExclusao>) {
     }
     dados.gravar(K_EXCLUSOES to arr.toString())
 }
+
+// ---------- Regras da oficina (ADM) ----------
+
+fun Servidor.regras(empresa: String): RegrasOficina {
+    val t = dados.texto(K_REGRAS + empresa) ?: return RegrasOficina()
+    val o = JSONObject(t)
+    val cats = o.optJSONObject("categorias")
+    val chk = o.optJSONArray("checklist")
+    return RegrasOficina(
+        prazoAtraso = o.optInt("prazoAtraso", Inteligencia.ATRASO_DIAS_UTEIS),
+        retornoDias = o.optInt("retornoDias", Inteligencia.RETORNO_DIAS),
+        categorias = if (cats == null) Inteligencia.CATEGORIAS else linkedMapOf<String, List<String>>().apply {
+            val ordem = o.optJSONArray("ordem")
+            val nomes = if (ordem != null) (0 until ordem.length()).map { ordem.getString(it) } else cats.keys().asSequence().toList()
+            nomes.forEach { n -> val a = cats.getJSONArray(n); put(n, (0 until a.length()).map { a.getString(it) }) }
+        },
+        checklist = if (chk == null) CHECKLIST_PREVENTIVA else (0 until chk.length()).map { chk.getString(it) },
+    )
+}
+
+fun Servidor.salvarRegras(s: Sessao, r: RegrasOficina) {
+    exigeAdm(s)
+    if (r.prazoAtraso !in 1..60) throw ErroServidor("O prazo de atraso precisa ser de 1 a 60 dias úteis.")
+    if (r.retornoDias !in 1..365) throw ErroServidor("O prazo de retorno precisa ser de 1 a 365 dias.")
+    val cats = r.categorias.filterKeys { it.isNotBlank() }
+    if (cats.isEmpty()) throw ErroServidor("Deixe pelo menos uma categoria de problema.")
+    val chk = r.checklist.map { it.trim() }.filter { it.isNotBlank() }
+    if (chk.isEmpty()) throw ErroServidor("Deixe pelo menos um item no checklist.")
+    val o = JSONObject()
+        .put("prazoAtraso", r.prazoAtraso).put("retornoDias", r.retornoDias)
+        .put("ordem", JSONArray(cats.keys.toList()))
+        .put("categorias", JSONObject().apply { cats.forEach { (k, v) -> put(k.trim(), JSONArray(v.map { it.trim() }.filter { it.isNotBlank() })) } })
+        .put("checklist", JSONArray(chk))
+    dados.gravar(K_REGRAS + s.empresa to o.toString())
+}

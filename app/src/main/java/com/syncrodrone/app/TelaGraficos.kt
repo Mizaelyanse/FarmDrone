@@ -52,6 +52,7 @@ private const val DIA = 86_400_000L
 @Composable
 fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     val todas = remember { servidor.ordens(sessao) }
+    val regras = LocalRegras.current
     val agora = remember { System.currentTimeMillis() }
     var meses by rememberSaveable { mutableIntStateOf(12) } // 0 = tudo
     var unidade by rememberSaveable { mutableStateOf<String?>(null) }
@@ -92,10 +93,10 @@ fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
 
         // ---------- Números principais ----------
         val abertas = todas.filter { it.status.aberta && (unidade == null || it.unidadeNome == unidade) }
-        val atrasadasAgora = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it, agora) }
+        val atrasadasAgora = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it, agora, regras.prazoAtraso) }
         val prontas = periodo.filter { it.finalizacao != null }
         val mediaPronto = if (prontas.isEmpty()) 0.0 else prontas.map { Inteligencia.diasNaOficina(it, agora) }.average()
-        val noPrazo = if (prontas.isEmpty()) 0 else prontas.count { !Inteligencia.atrasada(it, agora) } * 100 / prontas.size
+        val noPrazo = if (prontas.isEmpty()) 0 else prontas.count { !Inteligencia.atrasada(it, agora, regras.prazoAtraso) } * 100 / prontas.size
         val retornos = periodo.count { it.retorno }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Numero("OS no período", "${periodo.size}", Modifier.weight(1f))
@@ -108,7 +109,7 @@ fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Numero("Entregues no prazo (≤ ${Inteligencia.ATRASO_DIAS_UTEIS} dias úteis)", "$noPrazo%", Modifier.weight(1f))
+            Numero("Entregues no prazo (≤ ${regras.prazoAtraso} dias úteis)", "$noPrazo%", Modifier.weight(1f))
             Numero("Retornos", "$retornos (${if (periodo.isEmpty()) 0 else retornos * 100 / periodo.size}%)", Modifier.weight(1f))
         }
 
@@ -145,10 +146,10 @@ fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         }
 
         // ---------- Por que atrasou ----------
-        val atrasadas = periodo.filter { Inteligencia.atrasada(it, agora) }
+        val atrasadas = periodo.filter { Inteligencia.atrasada(it, agora, regras.prazoAtraso) }
         CartaoGrafico(
             "Por que atrasou",
-            "${atrasadas.size} OS passaram de ${Inteligencia.ATRASO_DIAS_UTEIS} dias úteis. " +
+            "${atrasadas.size} OS passaram de ${regras.prazoAtraso} dias úteis. " +
                 "Falta de peça: mais tempo em \"Aguardando peça\"; demora operacional: nas outras etapas.",
         ) {
             Barras(

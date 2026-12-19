@@ -36,7 +36,7 @@ fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
     val unidade = unidade(s.empresa, os.unidadeId) ?: throw ErroServidor("Escolha a unidade.")
     conferirPecas(s, unidade.id, os.pecas)
     val todas = ordens(s)
-    val alertas = Inteligencia.analisar(os.serie, os.aeronave, os.categoria, os.pecas, todas)
+    val alertas = Inteligencia.analisar(os.serie, os.aeronave, os.categoria, os.pecas, todas, regras = regras(s.empresa))
     val comFinanceiro = financeiroAtivo(s.empresa)
     val nova = os.copy(
         numero = numero, registradaPorNome = s.nome,

@@ -56,10 +56,11 @@ internal fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: 
             }
         }
         val abertas = ordens.filter { it.status.aberta && (unidade == null || it.unidadeNome == unidade) }
-        val atrasadas = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it) }
+        val prazo = LocalRegras.current.prazoAtraso
+        val atrasadas = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it, prazo = prazo) }
         if (atrasadas > 0) {
             Text(
-                "$atrasadas OS atrasada(s): mais de ${Inteligencia.ATRASO_DIAS_UTEIS} dias úteis na oficina",
+                "$atrasadas OS atrasada(s): mais de $prazo dias úteis na oficina",
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -198,7 +199,7 @@ internal fun HistoricoAeronave(serie: String, todas: List<OrdemServico>, voltar:
 /** Selos de atraso e retorno no cartão da OS. */
 @Composable
 fun SelosAlerta(o: OrdemServico) {
-    val atraso = o.finalizacao == null && o.status.aberta && Inteligencia.atrasada(o)
+    val atraso = o.finalizacao == null && o.status.aberta && Inteligencia.atrasada(o, prazo = LocalRegras.current.prazoAtraso)
     if (!atraso && !o.retorno && o.alertas.isEmpty()) return
     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (atraso) Selo("ATRASADA · ${Inteligencia.causaAtraso(o)}", Color(0xFFFFDAD6), Color(0xFF8C1D18))

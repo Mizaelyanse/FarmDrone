@@ -22,7 +22,8 @@ fun Servidor.verificarAtrasos(s: Sessao) {
     if (!s.adm) return
     val chave = K_ATRASOS + s.empresa
     val ja = dados.conjunto(chave).toMutableSet()
-    ordens(s).filter { it.finalizacao == null && it.status.aberta && Inteligencia.atrasada(it) && "${it.numero}" !in ja }
+    val prazo = regras(s.empresa).prazoAtraso
+    ordens(s).filter { it.finalizacao == null && it.status.aberta && Inteligencia.atrasada(it, prazo = prazo) && "${it.numero}" !in ja }
         .forEach {
             novoAviso(
                 s.empresa, it.numero, "Atraso · OS nº %04d".format(it.numero),

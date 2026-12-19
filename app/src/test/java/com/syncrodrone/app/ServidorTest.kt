@@ -265,3 +265,33 @@ class PreenchimentoTest {
         assertEquals(listOf("Hélice 54 pol", "Motor"), pecas) // mesma peça escrita de jeitos diferentes conta uma vez
     }
 }
+
+/** Regras da oficina ajustadas pelo ADM. */
+class RegrasTest {
+    @Test fun `ADM ajusta prazos, categorias e checklist e os alertas seguem as regras`() {
+        val c = Cenario()
+        assertEquals(Inteligencia.ATRASO_DIAS_UTEIS, c.servidor.regras("oficinaa").prazoAtraso)
+        assertThrows(ErroServidor::class.java) { c.servidor.salvarRegras(c.tec, RegrasOficina(prazoAtraso = 3)) }
+        assertThrows(ErroServidor::class.java) { c.servidor.salvarRegras(c.adm, RegrasOficina(prazoAtraso = 0)) }
+        assertThrows(ErroServidor::class.java) { c.servidor.salvarRegras(c.adm, RegrasOficina(checklist = listOf(" "))) }
+        c.servidor.salvarRegras(
+            c.adm,
+            RegrasOficina(prazoAtraso = 3, retornoDias = 5, categorias = linkedMapOf("Bico" to listOf("Filtro")), checklist = listOf("Asas")),
+        )
+        val r = c.servidor.regras("oficinaa")
+        assertEquals(3, r.prazoAtraso)
+        assertEquals(listOf("Bico"), r.categorias.keys.toList())
+        assertEquals(listOf("Asas"), r.checklist)
+        assertEquals(RegrasOficina(), c.servidor.regras("oficinab")) // outra empresa não muda
+
+        // Retorno de 5 dias: aeronave que saiu há 10 dias não é retorno
+        val agora = System.currentTimeMillis()
+        val saiu = OrdemServico(
+            1, agora - 15 * 86_400_000L, "T40", "C", TipoManutencao.Corretiva, "p", emptyList(), "t", "T", "T", 0,
+            serie = "S1", categoria = "Bico", entrega = Entrega("C", "a.png", agora - 10 * 86_400_000L, "T"),
+        )
+        val alertas = Inteligencia.analisar("S1", "T40", "Bico", emptyList(), listOf(saiu), agora, regras = r)
+        assertTrue(alertas.none { it.titulo == "Retorno" })
+        assertEquals(listOf("Filtro"), alertas.first { it.titulo == "Mesmo problema" }.verificar)
+    }
+}

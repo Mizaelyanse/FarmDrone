@@ -40,6 +40,9 @@ object Inteligencia {
     /** Categoria usada automaticamente na manutenção preventiva. */
     const val CATEGORIA_PREVENTIVA = "Revisão preventiva"
 
+    /** Regras padrão (cada empresa pode mudar em Configurações → Regras da oficina). */
+    val REGRAS_PADRAO get() = RegrasOficina()
+
     data class Alerta(val titulo: String, val texto: String, val verificar: List<String> = emptyList(), val avisarAdm: Boolean = false) {
         fun resumo() = "$titulo: $texto" + if (verificar.isNotEmpty()) " Verificar: ${verificar.joinToString(", ")}." else ""
     }
@@ -53,6 +56,7 @@ object Inteligencia {
         historico: List<OrdemServico>,
         agora: Long = System.currentTimeMillis(),
         ignorarNumero: Int = -1,
+        regras: RegrasOficina = RegrasOficina(),
     ): List<Alerta> {
         if (serie.isBlank()) return emptyList()
         val alertas = mutableListOf<Alerta>()
@@ -62,7 +66,7 @@ object Inteligencia {
         // 1. Retorno: saiu há pouco tempo e voltou
         mesmaAeronave.firstOrNull { saida(it) != null }?.let { ant ->
             val dias = ((agora - saida(ant)!!) / DIA).toInt()
-            if (dias in 0..RETORNO_DIAS) {
+            if (dias in 0..regras.retornoDias) {
                 alertas += Alerta(
                     "Retorno",
                     "esta aeronave saiu há $dias dia(s) (OS nº %04d, ${ant.categoria.ifBlank { ant.tipo.rotulo }}). Possível garantia ou retrabalho."
@@ -80,7 +84,7 @@ object Inteligencia {
                     "Mesmo problema",
                     "\"$categoria\" já apareceu ${repetidas.size} vez(es) nesta aeronave (OS nº " +
                         repetidas.joinToString(", ") { "%04d".format(it.numero) } + "). Pode ser outra a causa.",
-                    CATEGORIAS[categoria] ?: emptyList(),
+                    regras.categorias[categoria] ?: CATEGORIAS[categoria] ?: emptyList(),
                     avisarAdm = true,
                 )
             }
@@ -139,8 +143,8 @@ object Inteligencia {
     fun diasNaOficina(o: OrdemServico, agora: Long = System.currentTimeMillis()) =
         diasUteis(o.data, o.finalizacao?.assinadaEm ?: agora)
 
-    fun atrasada(o: OrdemServico, agora: Long = System.currentTimeMillis()) =
-        diasNaOficina(o, agora) > ATRASO_DIAS_UTEIS
+    fun atrasada(o: OrdemServico, agora: Long = System.currentTimeMillis(), prazo: Int = ATRASO_DIAS_UTEIS) =
+        diasNaOficina(o, agora) > prazo
 
     /** Tempo (em dias) que a OS passou em cada status, a partir do histórico. */
     fun diasPorStatus(o: OrdemServico, agora: Long = System.currentTimeMillis()): Map<StatusOs, Double> {
@@ -163,3 +167,14 @@ object Inteligencia {
         return if (maior == StatusOs.AguardandoPeca) "Falta de peça" else "Demora operacional"
     }
 }
+
+/** Regras que cada oficina ajusta (o ADM edita em Configurações → Regras da oficina). */
+data class RegrasOficina(
+    val prazoAtraso: Int = Inteligencia.ATRASO_DIAS_UTEIS,
+    val retornoDias: Int = Inteligencia.RETORNO_DIAS,
+    val categorias: Map<String, List<String>> = Inteligencia.CATEGORIAS,
+    val checklist: List<String> = CHECKLIST_PREVENTIVA,
+)
+
+/** Regras da empresa logada, disponíveis para todas as telas. */
+val LocalRegras = androidx.compose.runtime.staticCompositionLocalOf { RegrasOficina() }
