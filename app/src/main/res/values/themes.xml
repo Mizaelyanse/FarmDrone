@@ -1,10 +1,10 @@
 <resources>
     <style name="Tema.SyncroDrone" parent="android:Theme.Material.Light.NoActionBar" />
 
-    <!-- Tela de abertura: fundo azul com o desenho da logo -->
+    <!-- Abertura do sistema: só fundo branco (a logo aparece em seguida, na abertura do app) -->
     <style name="Tema.SyncroDrone.Abertura" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/azul_logo</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_logo_desenho</item>
+        <item name="windowSplashScreenBackground">@android:color/white</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/vazio</item>
         <item name="postSplashScreenTheme">@style/Tema.SyncroDrone</item>
     </style>
 </resources>

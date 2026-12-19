@@ -39,10 +39,11 @@ class MainActivity : ComponentActivity() {
         lerIntent(intent)
         setContent {
             TemaSyncroDrone {
-                // Primeira vez depois de instalar: "Criado por Black Block" e a logo SYNCRONAG
-                var abertura by rememberSaveable { mutableStateOf(!Abertura.jaVista(this)) }
+                // Abertura: na primeira vez "Criado por BLVCK BLOC" + logo; depois, só a logo (rápida)
+                val primeiraVez = rememberSaveable { !Abertura.jaVista(this) }
+                var abertura by rememberSaveable { mutableStateOf(true) }
                 if (abertura) {
-                    AberturaPrimeiraVez { Abertura.marcarVista(this); abertura = false }
+                    AberturaApp(primeiraVez) { Abertura.marcarVista(this); abertura = false }
                 } else {
                     App(osParaAbrir.value, { osParaAbrir.value = null }, retomadas.intValue)
                 }

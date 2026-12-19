@@ -38,32 +38,36 @@ object Abertura {
     fun marcarVista(ctx: Context) = prefs(ctx).edit().putBoolean("vista", true).apply()
 
     const val BLACK_BLOCK_MS = 5_000L
-    const val SYNCRONAG_MS = 2_000L
+    const val SYNCRONAG_MS = 2_000L // depois do "Criado por" (só na primeira vez)
+    const val RAPIDA_MS = 900L // aberturas seguintes: só a logo no fundo branco
 }
 
-/** 1) "Criado por Black Block" com a logo preta (5 s); 2) só a logo azul da SYNCRONAG; depois o app. */
+/**
+ * Primeira vez: "Criado por BLVCK BLOC" (5 s) e a logo SYNCRONAG (2 s).
+ * Nas outras: só a logo SYNCRONAG no fundo branco, rápida.
+ */
 @Composable
-fun AberturaPrimeiraVez(terminou: () -> Unit) {
-    var etapa by rememberSaveable { mutableIntStateOf(0) }
+fun AberturaApp(primeiraVez: Boolean, terminou: () -> Unit) {
+    var etapa by rememberSaveable { mutableIntStateOf(if (primeiraVez) 0 else 1) }
     LaunchedEffect(etapa) {
         when (etapa) {
             0 -> { delay(Abertura.BLACK_BLOCK_MS); etapa = 1 }
-            1 -> { delay(Abertura.SYNCRONAG_MS); terminou() }
+            1 -> { delay(if (primeiraVez) Abertura.SYNCRONAG_MS else Abertura.RAPIDA_MS); terminou() }
         }
     }
     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         AnimatedContent(etapa, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "abertura") { e ->
             if (e == 0) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Image(painterResource(R.drawable.logo_blackblock), contentDescription = "Logo Black Block", modifier = Modifier.size(64.dp))
+                    Image(painterResource(R.drawable.logo_blackblock), contentDescription = "Logo BLVCK BLOC", modifier = Modifier.size(64.dp))
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text("Criado por", color = Color(0xFF5F6368), fontSize = 14.sp)
-                        Text("Black Block", color = Color.Black, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text("BLVCK BLOC", color = Color.Black, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
-                Image(painterResource(R.drawable.logo), contentDescription = "SYNCRONAG", modifier = Modifier.size(160.dp))
+                Image(painterResource(R.drawable.logo), contentDescription = "SYNCRONAG", modifier = Modifier.size(if (primeiraVez) 140.dp else 96.dp))
             }
         }
     }
