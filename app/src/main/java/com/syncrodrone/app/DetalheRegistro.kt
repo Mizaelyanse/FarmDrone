@@ -1,5 +1,18 @@
 package com.syncrodrone.app
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
@@ -88,6 +101,8 @@ internal fun DetalheRegistro(
     financeiro: @Composable () -> Unit = {},
     /** Grava na auditoria um acesso a dado sensível (CPF, PDF). */
     registrar: (String) -> Unit = {},
+    /** Mudança rápida de status (botões grandes): null = ok; senão, o erro. */
+    rapido: (StatusOs, String) -> String? = { _, _ -> null },
 ) {
     ProtegerTela()
     TelaComVoltar("OS nº %04d".format(os.numero), voltar) {
@@ -124,7 +139,7 @@ internal fun DetalheRegistro(
                 }
             }
         }
-        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar)
+        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar, rapido)
         DetalheOs(os, cabecalho = false, verCpfCompleto = if (sessao.adm) ({ registrar("Viu o CPF completo da retirada") }) else null)
         financeiro()
         if (os.editadaPorNome.isNotBlank()) {
@@ -139,8 +154,8 @@ internal fun DetalheRegistro(
 }
 
 /**
- * Topo da OS: status, unidade e atraso numa linha, UMA ação principal (finalizar / entregar)
- * e o resto em "Mais ações" — para a tela não ficar poluída de botões.
+ * Topo da OS: o andamento em 3 botões grandes (Em trabalho, Aguardando, Finalizar/Entregar)
+ * e o resto na engrenagem — o técnico muda o status com um toque, sem menus.
  */
 @Composable
 private fun CartaoAcoes(
@@ -154,75 +169,155 @@ private fun CartaoAcoes(
     abrirHistorico: () -> Unit,
     transferir: () -> Unit,
     registrar: (String) -> Unit,
+    rapido: (StatusOs, String) -> String?,
 ) {
     val pdf = rememberAcoesPdf(os, sessao, registrar)
     var menu by remember { mutableStateOf(false) }
+    var escolhendo by remember { mutableStateOf<GrupoAndamento?>(null) }
     val prazo = LocalRegras.current.prazoAtraso
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SeloStatus(os.status)
-                Text(
-                    "  ${os.unidadeNome}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
+    val grupo = GrupoAndamento.entries.firstOrNull { os.status in it.status }
+
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        SeloStatus(os.status)
+        Text(
+            "  ${os.unidadeNome}" + if (os.status.aberta && Inteligencia.atrasada(os, prazo = prazo)) "  ·  atrasada" else "",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (os.status.aberta && Inteligencia.atrasada(os, prazo = prazo)) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        // Engrenagem: tudo o que não é do dia a dia
+        Box {
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Filled.Settings, contentDescription = "Mais opções da OS", modifier = Modifier.size(30.dp))
             }
-            if (os.status.aberta && Inteligencia.atrasada(os, prazo = prazo)) {
-                Text(
-                    "Atrasada: ${Inteligencia.diasNaOficina(os)} dias úteis (limite $prazo) · ${Inteligencia.causaAtraso(os)}",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (!os.status.aberta) {
-                Text(
-                    "Registro encerrado: só consulta, não pode mais ser alterado.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (os.status.aberta && os.status != StatusOs.Pronto && !os.autorizada) {
-                Text(
-                    "Na fila: a manutenção começa depois que o cliente aprovar o orçamento.",
-                    color = Color(0xFF6B4E00),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                when {
-                    os.status == StatusOs.Pronto ->
-                        Button(onClick = entregar, modifier = Modifier.weight(1f)) { Text("Entregar ao cliente") }
-                    os.status.aberta && os.autorizada ->
-                        Button(onClick = finalizar, modifier = Modifier.weight(1f)) { Text("Finalizar serviço") }
-                    os.status.aberta ->
-                        Button(onClick = mudarStatus, modifier = Modifier.weight(1f)) { Text("Mudar status") }
-                    else ->
-                        Button(onClick = pdf.baixar, modifier = Modifier.weight(1f)) { Text("Baixar PDF") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                val itens = buildList<Pair<String, () -> Unit>> {
+                    if (os.status.aberta && os.status != StatusOs.Pronto) add("Mudar status (com detalhe)" to mudarStatus)
+                    if (os.status.aberta) add("Transferir de unidade" to transferir)
+                    if (os.serie.isNotBlank()) add("Histórico desta aeronave ($historico OS)" to abrirHistorico)
+                    if (os.status.aberta) add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
+                    add("Baixar PDF" to pdf.baixar)
+                    add("Compartilhar PDF" to pdf.compartilhar)
                 }
-                Box {
-                    OutlinedButton(onClick = { menu = true }) { Text("Mais ações ▾") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        val itens = buildList<Pair<String, () -> Unit>> {
-                            if (os.status.aberta && os.status != StatusOs.Pronto && os.autorizada) add("Mudar status" to mudarStatus)
-                            if (os.status.aberta) add("Transferir de unidade" to transferir)
-                            if (os.serie.isNotBlank()) add("Histórico desta aeronave ($historico OS)" to abrirHistorico)
-                            if (os.status.aberta) add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
-                            if (os.status.aberta) add("Baixar PDF" to pdf.baixar)
-                            add("Compartilhar PDF" to pdf.compartilhar)
-                        }
-                        itens.forEach { (t, f) -> DropdownMenuItem(text = { Text(t) }, onClick = { menu = false; f() }) }
-                    }
-                }
+                itens.forEach { (t, f) -> DropdownMenuItem(text = { Text(t, style = MaterialTheme.typography.bodyLarge) }, onClick = { menu = false; f() }) }
             }
         }
     }
+
+    if (!os.status.aberta) {
+        Text(
+            "Registro encerrado: só consulta.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        return
+    }
+
+    // Os 3 botões do andamento (o atual fica cheio)
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BotaoAndamento("Em trabalho", GrupoAndamento.Trabalhando, grupo == GrupoAndamento.Trabalhando, Modifier.weight(1f)) {
+            escolhendo = GrupoAndamento.Trabalhando
+        }
+        BotaoAndamento("Aguardando", GrupoAndamento.Aguardando, grupo == GrupoAndamento.Aguardando, Modifier.weight(1f)) {
+            escolhendo = GrupoAndamento.Aguardando
+        }
+        if (os.status == StatusOs.Pronto) {
+            BotaoAndamento("Entregar", GrupoAndamento.Saida, true, Modifier.weight(1f), onClick = entregar)
+        } else {
+            BotaoAndamento("Finalizar", GrupoAndamento.Saida, false, Modifier.weight(1f), habilitado = os.autorizada, onClick = finalizar)
+        }
+    }
+    if (!os.autorizada) {
+        Text(
+            "Aguardando o cliente aprovar o orçamento para começar a manutenção.",
+            color = Color(0xFF6B4E00),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+
+    escolhendo?.let { g ->
+        DialogoRapido(g, os, fechar = { escolhendo = null }) { st, obs -> rapido(st, obs).also { if (it == null) escolhendo = null } }
+    }
+}
+
+/** Botão grande e colorido do andamento (fácil de tocar com luva/mão suja). */
+@Composable
+private fun BotaoAndamento(
+    texto: String,
+    g: GrupoAndamento,
+    atual: Boolean,
+    modifier: Modifier,
+    habilitado: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val fundo = when {
+        !habilitado -> MaterialTheme.colorScheme.surfaceVariant
+        atual -> g.cor
+        else -> g.fundo
+    }
+    val cor = when {
+        !habilitado -> MaterialTheme.colorScheme.onSurfaceVariant
+        atual -> Color.White
+        else -> g.cor
+    }
+    Box(
+        modifier
+            .height(64.dp)
+            .background(fundo, RoundedCornerShape(14.dp))
+            .border(2.dp, if (habilitado) g.cor else Color.Transparent, RoundedCornerShape(14.dp))
+            .clickable(enabled = habilitado, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = texto + if (atual) " (atual)" else "" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(texto, color = cor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+}
+
+/** Um toque escolhe o motivo; a observação é opcional. */
+@Composable
+private fun DialogoRapido(g: GrupoAndamento, os: OrdemServico, fechar: () -> Unit, salvar: (StatusOs, String) -> String?) {
+    var obs by remember { mutableStateOf("") }
+    var erro by remember { mutableStateOf<String?>(null) }
+    val opcoes: List<Triple<String, StatusOs, String>> = if (g == GrupoAndamento.Trabalhando) {
+        listOfNotNull(
+            Triple("Diagnóstico", StatusOs.EmDiagnostico, "Em diagnóstico"),
+            if (os.autorizada) Triple("Manutenção", StatusOs.EmManutencao, "Em manutenção") else null,
+        )
+    } else {
+        if (os.autorizada) listOf(
+            Triple("Peça", StatusOs.AguardandoPeca, "Aguardando peça"),
+            Triple("Cliente", StatusOs.Aguardando, "Aguardando o cliente"),
+            Triple("Outro", StatusOs.Aguardando, "Aguardando"),
+        ) else listOf(Triple("Aprovação do orçamento", StatusOs.AguardandoAutorizacao, "Aguardando aprovação do orçamento"))
+    }
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text(g.titulo, color = g.cor, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = obs,
+                    onValueChange = { obs = it },
+                    label = { Text("Observação (opcional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                opcoes.forEach { (rotulo, st, padrao) ->
+                    Button(
+                        onClick = { erro = salvar(st, if (obs.isBlank()) padrao else "$padrao: ${obs.trim()}") },
+                        colors = ButtonDefaults.buttonColors(containerColor = g.cor, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                    ) { Text(rotulo, style = MaterialTheme.typography.titleMedium) }
+                }
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = fechar) { Text("Cancelar") } },
+    )
 }
 
 /** Lista legível do que a edição pendente altera. */

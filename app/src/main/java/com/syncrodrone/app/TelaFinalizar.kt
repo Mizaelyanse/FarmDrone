@@ -274,7 +274,6 @@ fun TelaEntregar(
     var retiradoPor by rememberSaveable { mutableStateOf(os.cliente) }
     var cpf by rememberSaveable { mutableStateOf("") }
     var proprietario by rememberSaveable { mutableStateOf(os.cliente) }
-    var cpfProprietario by rememberSaveable { mutableStateOf("") }
     val tracos = remember { mutableStateListOf<List<Offset>>() }
     var atual by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var tamanho by remember { mutableStateOf(IntSize.Zero) }
@@ -292,12 +291,12 @@ fun TelaEntregar(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilterChip(
                     selected = !terceiro,
-                    onClick = { if (terceiro) { terceiro = false; retiradoPor = proprietario; cpf = cpfProprietario } },
+                    onClick = { if (terceiro) { terceiro = false; retiradoPor = proprietario; cpf = "" } },
                     label = { Text("Proprietário") },
                 )
                 FilterChip(
                     selected = terceiro,
-                    onClick = { if (!terceiro) { terceiro = true; proprietario = retiradoPor; cpfProprietario = cpf; retiradoPor = ""; cpf = "" } },
+                    onClick = { if (!terceiro) { terceiro = true; proprietario = retiradoPor; retiradoPor = ""; cpf = "" } },
                     label = { Text("Outros") },
                 )
             }
@@ -306,12 +305,11 @@ fun TelaEntregar(
             if (terceiro) {
                 Text("Dados do proprietário da aeronave", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 CampoNome("Nome completo do proprietário", proprietario) { proprietario = it }
-                CampoCpf("CPF do proprietário", cpfProprietario) { cpfProprietario = it }
             }
             // Declaração que a pessoa assina
             Text(
                 "Declaro que estou retirando a aeronave ${os.aeronave} (série ${os.serie.ifBlank { "—" }}), OS nº %04d, ".format(os.numero) +
-                    (if (terceiro) "em nome do proprietário ${proprietario.trim().ifBlank { "____" }}, CPF ${formatarCpf(cpfProprietario).ifBlank { "____" }}, " else "como proprietário, ") +
+                    (if (terceiro) "em nome do proprietário ${proprietario.trim().ifBlank { "____" }}, " else "como proprietário, ") +
                     "na data de hoje, após a conclusão do serviço.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
@@ -372,7 +370,6 @@ fun TelaEntregar(
                         retiradoPor.trim().split(Regex("\\s+")).size < 2 -> "Informe o nome completo de quem está retirando."
                         !cpfValido(cpf) -> "CPF de quem está retirando inválido."
                         terceiro && proprietario.trim().split(Regex("\\s+")).size < 2 -> "Informe o nome completo do proprietário."
-                        terceiro && !cpfValido(cpfProprietario) -> "CPF do proprietário inválido."
                         tracos.isEmpty() -> "Falta a assinatura no quadro."
                         else -> null
                     }
@@ -381,7 +378,7 @@ fun TelaEntregar(
                         if (nome == null) erro = "Não foi possível salvar a assinatura."
                         else {
                             erro = try {
-                                servidor.entregar(sessao, os.numero, retiradoPor, nome, cpf, terceiro, proprietario, cpfProprietario)
+                                servidor.entregar(sessao, os.numero, retiradoPor, nome, cpf, terceiro, proprietario)
                                 null
                             } catch (e: ErroServidor) { e.message }
                             if (erro == null) entregue()

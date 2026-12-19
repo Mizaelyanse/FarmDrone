@@ -142,7 +142,7 @@ object Pdf {
             bloco(
                 "Entrega",
                 "Retirado por ${e.retiradoPor}" + (if (e.cpf.isNotBlank()) " (CPF ${mascararCpf(e.cpf)})" else "") +
-                    (if (e.terceiro) ", em nome do proprietário ${e.proprietarioNome} (CPF ${mascararCpf(e.cpfProprietario)})" else if (e.cpf.isNotBlank()) ", proprietário" else "") +
+                    (if (e.terceiro) ", em nome do proprietário ${e.proprietarioNome}" else if (e.cpf.isNotBlank()) ", proprietário" else "") +
                     " em ${dataHora.format(e.em)}" +
                     (if (e.unidadeNome.isNotBlank()) ", na unidade ${e.unidadeNome}." else ".") +
                     (if (e.cpf.isNotBlank()) " Declarou estar retirando a aeronave após a conclusão do serviço." else ""),

@@ -137,6 +137,11 @@ fun TelaRegistros(
             transferir = { transferindo = true },
             financeiro = { CartaoFinanceiroOs(servidor, sessao, os) { msg -> recarregar(); aviso = msg } },
             registrar = { servidor.registrarAcesso(sessao, it, os.numero) },
+            rapido = { st, obs ->
+                try {
+                    servidor.mudarStatus(sessao, os.numero, st, obs); recarregar(); aviso = "Status: ${st.rotulo}"; null
+                } catch (e: ErroServidor) { e.message }
+            },
         )
         if (transferindo) {
             DialogoTransferir(servidor.unidades(sessao.empresa), os.unidadeId, cancelar = { transferindo = false }) { u, obs ->
@@ -196,8 +201,8 @@ fun TelaRegistros(
             }
         }
 
-        // ---------- Busca (procura em todos os anos, sem abrir pasta) ----------
-        OutlinedTextField(
+        // ---------- Busca (Registros e Aeronaves; o Andamento é só as pastas) ----------
+        if (aba != "andamento") OutlinedTextField(
             value = busca,
             onValueChange = { busca = it },
             label = { Text("Buscar cliente, aeronave, série ou nº") },
@@ -230,7 +235,7 @@ fun TelaRegistros(
                         }
                     }
                 }
-                ConteudoAndamento(abertas.filter { casa(it) }) { aberta = it; aviso = null }
+                ConteudoAndamento(abertas) { aberta = it; aviso = null }
             }
             "aeronaves" -> {
                 Spacer(Modifier.height(8.dp))

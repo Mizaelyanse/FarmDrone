@@ -72,6 +72,7 @@ enum class StatusOs(val rotulo: String) {
     EmDiagnostico("Em diagnóstico"),
     AguardandoPeca("Aguardando peça"),
     EmManutencao("Em manutenção"),
+    Aguardando("Aguardando"), // espera por outro motivo (cliente etc.); o motivo vai na observação
     Pronto("Pronto"),
     Entregue("Entregue");
 
@@ -79,7 +80,7 @@ enum class StatusOs(val rotulo: String) {
 
     companion object {
         /** Status que se escolhe à mão (Pronto vem do "Finalizar"; Entregue, da entrega). */
-        val manuais = listOf(Recebido, EmDiagnostico, AguardandoPeca, EmManutencao)
+        val manuais = listOf(Recebido, EmDiagnostico, AguardandoPeca, Aguardando, EmManutencao)
         /** Antes do orçamento aprovado (plugin Estoque e Financeiro): só triagem. */
         val antesDaAutorizacao = listOf(AguardandoAutorizacao, EmDiagnostico)
     }

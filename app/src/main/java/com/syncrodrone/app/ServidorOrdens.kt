@@ -162,7 +162,7 @@ fun Servidor.finalizar(s: Sessao, numero: Int, f: Finalizacao) {
 
 /**
  * Retirada da aeronave: quem retira informa nome, CPF e assina na tela.
- * Se não for o proprietário ([terceiro]), também o nome e o CPF do proprietário.
+ * Se não for o proprietário ([terceiro]), também o nome do proprietário (o CPF é só de quem retira).
  */
 fun Servidor.entregar(
     s: Sessao,
@@ -172,14 +172,11 @@ fun Servidor.entregar(
     cpf: String,
     terceiro: Boolean = false,
     proprietarioNome: String = "",
-    cpfProprietario: String = "",
 ) {
     if (retiradoPor.trim().split(Regex("\\s+")).size < 2) throw ErroServidor("Informe o nome completo de quem está retirando.")
     if (!cpfValido(cpf)) throw ErroServidor("CPF de quem está retirando inválido.")
     if (terceiro) {
         if (proprietarioNome.trim().split(Regex("\\s+")).size < 2) throw ErroServidor("Informe o nome completo do proprietário.")
-        if (!cpfValido(cpfProprietario)) throw ErroServidor("CPF do proprietário inválido.")
-        if (soNumerosCpf(cpfProprietario) == soNumerosCpf(cpf)) throw ErroServidor("O CPF do proprietário é o mesmo de quem retira: escolha \"Proprietário\".")
     }
     if (assinatura.isBlank()) throw ErroServidor("Falta a assinatura de quem está retirando.")
     val nome = retiradoPor.trim()
@@ -190,7 +187,7 @@ fun Servidor.entregar(
             entrega = Entrega(
                 nome, assinatura, agora(), s.nome, it.unidadeNome, soNumerosCpf(cpf), terceiro,
                 if (terceiro) proprietarioNome.trim() else nome,
-                if (terceiro) soNumerosCpf(cpfProprietario) else soNumerosCpf(cpf),
+                if (terceiro) "" else soNumerosCpf(cpf), // de terceiro, só o CPF de quem retira
             ),
             historico = it.historico + EventoStatus(
                 StatusOs.Entregue,

@@ -140,7 +140,7 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true, verCpfCompleto: (() -
         Item(
             "Retirado por",
             e.retiradoPor + (if (e.cpf.isNotBlank()) " · CPF ${cpf(e.cpf)}" else "") +
-                (if (e.terceiro) "\nEm nome do proprietário ${e.proprietarioNome} · CPF ${cpf(e.cpfProprietario)}" else if (e.cpf.isNotBlank()) "\n(proprietário)" else "") +
+                (if (e.terceiro) "\nEm nome do proprietário ${e.proprietarioNome}" else if (e.cpf.isNotBlank()) "\n(proprietário)" else "") +
                 "\nEm ${dh.format(e.em)}" + if (e.unidadeNome.isNotBlank()) " · unidade ${e.unidadeNome}" else "",
         )
         if (e.cpf.isNotBlank() && verCpfCompleto != null && !cpfAberto) {
@@ -210,6 +210,7 @@ fun SeloStatus(status: StatusOs) {
         StatusOs.AguardandoAutorizacao -> Color(0xFFFFF3C4) to Color(0xFF6B4E00)
         StatusOs.EmDiagnostico -> Color(0xFFE8DEF8) to Color(0xFF4A2D7A)
         StatusOs.AguardandoPeca -> Color(0xFFFFE2C2) to Color(0xFF7A3E00)
+        StatusOs.Aguardando -> Color(0xFFFFF3C4) to Color(0xFF6B4E00)
         StatusOs.EmManutencao -> Color(0xFFD3E4FF) to Color(0xFF0B3D7A)
         StatusOs.Pronto -> Color(0xFFCFF0D6) to Color(0xFF14532D)
         StatusOs.Entregue -> Color(0xFFE0E0E0) to Color(0xFF424242)

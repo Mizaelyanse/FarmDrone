@@ -133,7 +133,7 @@ fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             "Onde a aeronave fica parada",
             "Média de dias em cada etapa, até ficar pronta",
         ) {
-            val etapas = listOf(StatusOs.Recebido, StatusOs.EmDiagnostico, StatusOs.AguardandoPeca, StatusOs.EmManutencao)
+            val etapas = listOf(StatusOs.Recebido, StatusOs.EmDiagnostico, StatusOs.AguardandoPeca, StatusOs.Aguardando, StatusOs.EmManutencao)
             val porOs = periodo.map { Inteligencia.diasPorStatus(it, agora) }
             Barras(
                 etapas.map { st ->

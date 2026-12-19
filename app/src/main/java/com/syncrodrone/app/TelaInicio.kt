@@ -70,7 +70,7 @@ fun CabecalhoSyncronag() {
             .padding(top = 20.dp, bottom = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(painterResource(R.drawable.ic_logo_desenho), contentDescription = null, modifier = Modifier.size(64.dp))
+        Image(painterResource(R.drawable.ic_logo_desenho), contentDescription = null, modifier = Modifier.size(96.dp))
         Text(
             "SYNCRONAG",
             color = Color.White,
