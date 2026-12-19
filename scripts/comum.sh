@@ -90,6 +90,7 @@ opcao() {
 }
 
 sai() {
-  opcao "Sair da conta"
+  opcao "Configurações"
+  tap "texto=Sair da conta"; sleep 2
 }
 

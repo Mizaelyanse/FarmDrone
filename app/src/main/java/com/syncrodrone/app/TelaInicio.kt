@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
@@ -173,6 +174,7 @@ fun TelaInicio(
         if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
         if (estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart))
         if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) "$avisosNovos novo(s)" else ""))
+        if (sessao.adm) add(Atalho(Tela.Plugins, "Plugins", Icons.Filled.Star))
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -213,7 +215,7 @@ fun TelaInicio(
                     }
                 }
 
-                // Mais opções (como no modelo): configurações e o resto
+                // Mais opções (como no modelo): só as configurações do usuário
                 Spacer(Modifier.height(24.dp))
                 Row(
                     Modifier.fillMaxWidth().clickable { maisOpcoes = !maisOpcoes }.padding(vertical = 14.dp),
@@ -224,9 +226,6 @@ fun TelaInicio(
                 }
                 if (maisOpcoes) {
                     OpcaoLista("Configurações") { abrir(Tela.Configuracoes) }
-                    if (sessao.adm) OpcaoLista("Plugins") { abrir(Tela.Plugins) }
-                    OpcaoLista("Política de privacidade") { vendoPolitica = true }
-                    OpcaoLista("Sair da conta", MaterialTheme.colorScheme.error, sair)
                 }
                 Spacer(Modifier.height(24.dp))
             }

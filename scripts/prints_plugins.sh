@@ -27,7 +27,7 @@ sleep 10
 
 # 1. ADM pede o plugin Estoque
 entra "Oficina Demo" "admin" "admin123"
-opcao "Plugins"
+tap "texto=Plugins"; sleep 2
 print plugins_disponiveis
 tap "texto=Tenho interesse"; sleep 2
 print plugin_pedido_enviado
