@@ -104,3 +104,22 @@ class AvaliacaoTest {
         org.junit.Assert.assertTrue(Avaliacao.devePedir(agora, agora - 300 * dia, agora - 121 * dia, 50))
     }
 }
+
+class PlanilhaTest {
+    @org.junit.Test fun `planilha abre no Excel com acentos, ponto e virgula e virgula decimal`() {
+        val os = OrdemServico(
+            7, 0, "DJI T40", "Fazenda; Boa \"Vista\"", TipoManutencao.Corretiva, "Motor\nquente", listOf(Peca("Motor", 2)),
+            "t", "Técnico", "Técnico", 0, serie = "S1",
+            cobranca = Cobranca(listOf(ItemValor("Motor", 2, 500.5, 300.0)), 120.0, 90, 0.0),
+        )
+        val csv = Planilha.ordens(listOf(os))
+        org.junit.Assert.assertTrue(csv.startsWith("\uFEFFNº;Entrada;"))
+        org.junit.Assert.assertTrue(csv.contains("0007;"))
+        org.junit.Assert.assertTrue(csv.contains("\"Fazenda; Boa \"\"Vista\"\"\""))
+        org.junit.Assert.assertTrue(csv.contains("Motor | quente"))
+        val fin = Planilha.financeiro(listOf(os))
+        org.junit.Assert.assertTrue(fin.contains(";1001,00;")) // peças 2 x 500,50
+        org.junit.Assert.assertTrue(fin.contains(";180,00;"))  // 1,5 h x 120
+        org.junit.Assert.assertEquals(2, fin.trim().lines().size)
+    }
+}

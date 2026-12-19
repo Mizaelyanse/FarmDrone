@@ -196,3 +196,19 @@ fun ImagemAssinatura(nome: String) {
         )
     }
 }
+
+/** Botão que salva uma planilha (CSV) onde o ADM escolher (Downloads, Drive...). */
+@Composable
+fun BotaoExportar(rotulo: String, nomeArquivo: String, modifier: Modifier = Modifier, gerar: () -> String) {
+    val ctx = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    val salvar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) escopo.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(gerar().toByteArray(Charsets.UTF_8)) } }.isSuccess
+            }
+            Toast.makeText(ctx, if (ok) "Planilha salva." else "Não foi possível salvar a planilha.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    OutlinedButton(onClick = { salvar.launch(nomeArquivo) }, modifier = modifier) { Text(rotulo) }
+}

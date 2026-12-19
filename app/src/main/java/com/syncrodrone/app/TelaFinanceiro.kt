@@ -295,6 +295,10 @@ fun TelaFinanceiro(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrir
                 FilterChip(selected = meses == m, onClick = { meses = m }, label = { Text(r) })
             }
         }
+        BotaoExportar(
+            "Exportar planilha financeira (${cobradas.size} OS)", "SYNCRONAG-financeiro.csv",
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) { Planilha.financeiro(cobradas) }
         Spacer(Modifier.height(12.dp))
         val faturado = cobradas.sumOf { it.cobranca!!.total }
         val recebido = pagamentos.sumOf { it.second.valor }

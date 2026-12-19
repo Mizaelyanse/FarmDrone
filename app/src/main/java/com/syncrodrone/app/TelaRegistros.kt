@@ -277,6 +277,13 @@ fun TelaRegistros(
             }
             .sortedWith(compareByDescending<OrdemServico> { it.data }.thenByDescending { it.numero })
 
+        if (sessao.adm && lista.isNotEmpty()) {
+            BotaoExportar(
+                if (filtrando) "Exportar planilha (${lista.size} OS filtradas)" else "Exportar planilha (todas as ${lista.size} OS)",
+                "SYNCRONAG-ordens.csv",
+                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            ) { Planilha.ordens(lista) }
+        }
         if (ordens.isEmpty()) Text("Nenhuma ordem de serviço registrada ainda.")
         else if (lista.isEmpty()) Text("Nada encontrado.")
 

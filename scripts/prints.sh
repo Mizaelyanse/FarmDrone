@@ -28,6 +28,9 @@ sleep 0.5
 n=$((n + 1)); adb exec-out screencap -p > "$OUT/$(printf %02d $n)_abertura.png"
 sleep 8
 print login
+tap "texto=Política de privacidade"; sleep 2
+print politica_privacidade
+voltar
 
 # ---------- Técnico (Carlos, unidade Ribeirão Preto) ----------
 entra "Oficina Demo" "carlos" "carlos123"
@@ -36,11 +39,12 @@ print inicio_tecnico
 # Registro: a Fazenda Boa Vista volta com o drone que saiu há ~10 dias (dispara os alertas)
 tap "texto=Registrar ordem de serviço"; sleep 2
 print os_vazia
-digita "Cliente" "Fazenda Boa Vista"
-digita "Telefone / WhatsApp do cliente" "16991234567"
-digita "Aeronave (modelo)" "DJI Agras T40"
+# Aeronave que já passou pela oficina: o nº de série preenche o resto
 digita "Nº de série" "1581F45"
 esconde_teclado
+sleep 1
+print serie_conhecida
+tap "texto=Preencher"; sleep 1
 tap "texto=Corretiva"; sleep 1
 tap "contem=Categoria do problema"; sleep 1
 tap "texto=Motor"; sleep 1
@@ -221,8 +225,12 @@ for k in 1 2 3 4 5 6; do
 done
 voltar
 
-# Andamento por unidade
+# Exportar planilha (ADM)
 reinicia
+tap "texto=Registros"; sleep 2
+print registros_exportar
+reinicia
+# Andamento por unidade
 tap "texto=OS em andamento"; sleep 2
 tap "texto=Uberaba"; sleep 1
 print andamento_uberaba
@@ -232,6 +240,9 @@ voltar
 reinicia
 tap "texto=Configurações"; sleep 2
 print configuracoes_adm
+tap "texto=Regras da oficina"; sleep 2
+print regras_da_oficina
+voltar
 tap "texto=Técnicos e unidades"; sleep 2
 print equipe_unidades
 digita "Nova unidade" "Rio Verde GO"
@@ -257,6 +268,17 @@ python3 "$DIR/ui.py" /tmp/ui.xml "texto=Entrar" > /dev/null || sai
 entra "Outra Oficina" "admin" "outra123"
 tap "texto=Registros"; sleep 2
 print registros_outra_empresa
+voltar
+tap "texto=Configurações"; sleep 2
+for k in 1 2 3; do adb shell input swipe 540 1800 540 400 200; done
+tap "texto=Solicitar exclusão da minha conta"; sleep 2
+digita "E-mail ou telefone para retorno" "admin@outra.com"
+esconde_teclado
+print pedido_exclusao
+tap "texto=Enviar pedido"; sleep 2
+tap "texto=Sair da conta"; sleep 2
+entra "SYNCRONAG" "suporte" "syncro123"
+print suporte_exclusao
 
 # Erros do app (travamentos), para conferir
 adb logcat -d -b crash > "$OUT/erros.txt" 2>/dev/null
