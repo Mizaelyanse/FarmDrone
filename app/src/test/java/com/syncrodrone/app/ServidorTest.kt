@@ -65,10 +65,35 @@ class ServidorTest {
         val c = Cenario()
         val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
         assertThrows(ErroServidor::class.java) { c.servidor.mudarStatus(c.tec, n, StatusOs.EmManutencao, "") }
-        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "Cliente", "assinatura.png") }
+        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "João Cliente", "assinatura.png", "529.982.247-25") }
         c.servidor.finalizar(c.tec, n, c.finalizacao())
-        c.servidor.entregar(c.tec, n, "Cliente", "assinatura.png")
+        c.servidor.entregar(c.tec, n, "João Cliente", "assinatura.png", "529.982.247-25")
         assertEquals(StatusOs.Entregue, c.servidor.ordens(c.adm).first().status)
+        // Entregue vira só registro: não se edita mais
+        val os = c.servidor.ordens(c.adm).first()
+        assertThrows(ErroServidor::class.java) { c.servidor.editarOrdem(c.adm, n, os.copy(cliente = "Outro")) }
+    }
+
+    @Test fun `retirada exige CPF valido e, por terceiro, o nome e CPF do proprietario`() {
+        val c = Cenario()
+        val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
+        c.servidor.finalizar(c.tec, n, c.finalizacao())
+        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "João Cliente", "a.png", "111.111.111-11") }
+        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "João Cliente", "a.png", "529.982.247-24") }
+        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "João", "a.png", "529.982.247-25") }
+        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "João Cliente", "", "529.982.247-25") }
+        // Terceiro: falta o proprietário / CPF igual
+        assertThrows(ErroServidor::class.java) { c.servidor.entregar(c.tec, n, "Pedro Motorista", "a.png", "529.982.247-25", true, "", "") }
+        assertThrows(ErroServidor::class.java) {
+            c.servidor.entregar(c.tec, n, "Pedro Motorista", "a.png", "529.982.247-25", true, "Maria Dona", "52998224725")
+        }
+        c.servidor.entregar(c.tec, n, "Pedro Motorista", "a.png", "529.982.247-25", true, "Maria Dona", "111.444.777-35")
+        val e = c.servidor.ordens(c.adm).first().entrega!!
+        assertTrue(e.terceiro)
+        assertEquals("52998224725", e.cpf)
+        assertEquals("Maria Dona", e.proprietarioNome)
+        assertEquals("11144477735", e.cpfProprietario)
+        assertEquals("111.444.777-35", formatarCpf(e.cpfProprietario))
     }
 
     @Test fun `o que o tecnico faz vira aviso para o ADM, o que o ADM faz nao`() {

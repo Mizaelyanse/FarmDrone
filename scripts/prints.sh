@@ -109,6 +109,9 @@ digita "Senha de Carlos" "carlos123"
 tap "texto=Assinar"; sleep 3
 print os_pronta
 acao "Entregar ao cliente"
+digita "CPF do proprietário" "52998224725"
+esconde_teclado
+adb shell input swipe 540 1500 540 700 400; sleep 1
 dump
 AREA=$(python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
@@ -139,9 +142,9 @@ voltar
 reinicia
 tap "texto=Registros"; sleep 2
 print registros_anos
-tap "texto=Por aeronave"; sleep 2
+tap "contem=Aeronaves"; sleep 2
 print registros_por_aeronave
-tap "texto=Por data"; sleep 1
+tap "contem=Registros ("; sleep 1
 ANO=$(date +%Y)
 tap "texto=$ANO"; sleep 2
 print registros_meses

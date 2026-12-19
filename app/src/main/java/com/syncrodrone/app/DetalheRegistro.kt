@@ -176,6 +176,13 @@ private fun CartaoAcoes(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+            if (!os.status.aberta) {
+                Text(
+                    "Registro encerrado: só consulta, não pode mais ser alterado.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (os.status.aberta && os.status != StatusOs.Pronto && !os.autorizada) {
                 Text(
                     "Na fila: a manutenção começa depois que o cliente aprovar o orçamento.",
@@ -202,7 +209,7 @@ private fun CartaoAcoes(
                             if (os.status.aberta && os.status != StatusOs.Pronto && os.autorizada) add("Mudar status" to mudarStatus)
                             if (os.status.aberta) add("Transferir de unidade" to transferir)
                             if (os.serie.isNotBlank()) add("Histórico desta aeronave ($historico OS)" to abrirHistorico)
-                            add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
+                            if (os.status.aberta) add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
                             if (os.status.aberta) add("Baixar PDF" to pdf.baixar)
                             add("Compartilhar PDF" to pdf.compartilhar)
                         }

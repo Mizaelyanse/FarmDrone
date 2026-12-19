@@ -135,9 +135,14 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true) {
 
     os.entrega?.let { e ->
         Titulo("Entrega")
-        Item("Retirado por", "${e.retiradoPor} em ${dh.format(e.em)}" + if (e.unidadeNome.isNotBlank()) "\nEntregue pela unidade ${e.unidadeNome}" else "")
+        Item(
+            "Retirado por",
+            e.retiradoPor + (if (e.cpf.isNotBlank()) " · CPF ${formatarCpf(e.cpf)}" else "") +
+                (if (e.terceiro) "\nEm nome do proprietário ${e.proprietarioNome} · CPF ${formatarCpf(e.cpfProprietario)}" else if (e.cpf.isNotBlank()) "\n(proprietário)" else "") +
+                "\nEm ${dh.format(e.em)}" + if (e.unidadeNome.isNotBlank()) " · unidade ${e.unidadeNome}" else "",
+        )
         Text(
-            "Assinatura do cliente",
+            "Assinatura de quem retirou",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),

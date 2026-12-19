@@ -161,7 +161,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                     sair = { sairDaConta() },
                 )
                 Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
-                Tela.Andamento -> TelaRegistros(servidor, s, voltar, andamento = true)
+                Tela.Andamento -> TelaRegistros(servidor, s, voltar, abaInicial = "andamento")
                 Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
                 Tela.Graficos -> TelaGraficos(servidor, s, voltar)
                 Tela.Regras -> TelaRegras(servidor, s, { ir(Tela.Configuracoes) }) { versaoRegras++ }

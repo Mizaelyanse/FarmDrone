@@ -269,7 +269,12 @@ fun TelaEntregar(
     entregue: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    // Quem retira: o proprietário ou outra pessoa (aí também o nome e o CPF do proprietário)
+    var terceiro by rememberSaveable { mutableStateOf(false) }
     var retiradoPor by rememberSaveable { mutableStateOf(os.cliente) }
+    var cpf by rememberSaveable { mutableStateOf("") }
+    var proprietario by rememberSaveable { mutableStateOf(os.cliente) }
+    var cpfProprietario by rememberSaveable { mutableStateOf("") }
     val tracos = remember { mutableStateListOf<List<Offset>>() }
     var atual by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var tamanho by remember { mutableStateOf(IntSize.Zero) }
@@ -282,15 +287,39 @@ fun TelaEntregar(
                 Text("Serviço: ${it.servicoExecutado}", style = MaterialTheme.typography.bodyMedium)
                 Text("Mão de obra: ${formatarHoras(it.minutosMaoDeObra)}", style = MaterialTheme.typography.bodyMedium)
             }
-            OutlinedTextField(
-                value = retiradoPor,
-                onValueChange = { retiradoPor = it },
-                label = { Text("Nome de quem está retirando") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            Text("Quem está retirando a aeronave?", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(
+                    selected = !terceiro,
+                    onClick = { if (terceiro) { terceiro = false; retiradoPor = proprietario; cpf = cpfProprietario } },
+                    label = { Text("Proprietário") },
+                )
+                FilterChip(
+                    selected = terceiro,
+                    onClick = { if (!terceiro) { terceiro = true; proprietario = retiradoPor; cpfProprietario = cpf; retiradoPor = ""; cpf = "" } },
+                    label = { Text("Outros") },
+                )
+            }
+            CampoNome(if (terceiro) "Nome completo de quem está retirando" else "Nome completo do proprietário", retiradoPor) { retiradoPor = it }
+            CampoCpf(if (terceiro) "CPF de quem está retirando" else "CPF do proprietário", cpf) { cpf = it }
+            if (terceiro) {
+                Text("Dados do proprietário da aeronave", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                CampoNome("Nome completo do proprietário", proprietario) { proprietario = it }
+                CampoCpf("CPF do proprietário", cpfProprietario) { cpfProprietario = it }
+            }
+            // Declaração que a pessoa assina
+            Text(
+                "Declaro que estou retirando a aeronave ${os.aeronave} (série ${os.serie.ifBlank { "—" }}), OS nº %04d, ".format(os.numero) +
+                    (if (terceiro) "em nome do proprietário ${proprietario.trim().ifBlank { "____" }}, CPF ${formatarCpf(cpfProprietario).ifBlank { "____" }}, " else "como proprietário, ") +
+                    "na data de hoje, após a conclusão do serviço.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                    .padding(12.dp),
             )
             Text(
-                "Entregue o celular ao cliente para assinar no quadro abaixo:",
+                "Entregue o celular a ${retiradoPor.trim().ifBlank { "quem está retirando" }} para assinar no quadro abaixo:",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Box(
@@ -339,16 +368,22 @@ fun TelaEntregar(
             Button(
                 onClick = {
                     erro = when {
-                        retiradoPor.isBlank() -> "Informe quem está retirando."
-                        tracos.isEmpty() -> "O cliente precisa assinar no quadro."
+                        retiradoPor.trim().split(Regex("\\s+")).size < 2 -> "Informe o nome completo de quem está retirando."
+                        !cpfValido(cpf) -> "CPF de quem está retirando inválido."
+                        terceiro && proprietario.trim().split(Regex("\\s+")).size < 2 -> "Informe o nome completo do proprietário."
+                        terceiro && !cpfValido(cpfProprietario) -> "CPF do proprietário inválido."
+                        tracos.isEmpty() -> "Falta a assinatura no quadro."
                         else -> null
                     }
                     if (erro == null) {
                         val nome = salvarAssinatura(ctx, tracos, tamanho)
                         if (nome == null) erro = "Não foi possível salvar a assinatura."
                         else {
-                            servidor.entregar(sessao, os.numero, retiradoPor, nome)
-                            entregue()
+                            erro = try {
+                                servidor.entregar(sessao, os.numero, retiradoPor, nome, cpf, terceiro, proprietario, cpfProprietario)
+                                null
+                            } catch (e: ErroServidor) { e.message }
+                            if (erro == null) entregue()
                         }
                     }
                 },
@@ -357,6 +392,42 @@ fun TelaEntregar(
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun CampoNome(rotulo: String, valor: String, mudar: (String) -> Unit) {
+    OutlinedTextField(
+        value = valor,
+        onValueChange = mudar,
+        label = { Text(rotulo) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** CPF só com números (até 11); mostra se é válido enquanto digita. */
+@Composable
+private fun CampoCpf(rotulo: String, valor: String, mudar: (String) -> Unit) {
+    val n = soNumerosCpf(valor)
+    OutlinedTextField(
+        value = valor,
+        onValueChange = { v -> if (soNumerosCpf(v).length <= 11) mudar(v.filter { it.isDigit() || it == '.' || it == '-' }) },
+        label = { Text(rotulo) },
+        singleLine = true,
+        isError = n.length == 11 && !cpfValido(n),
+        supportingText = {
+            Text(
+                when {
+                    n.isEmpty() -> "só números"
+                    n.length < 11 -> "${n.length}/11 dígitos"
+                    cpfValido(n) -> "✓ ${formatarCpf(n)}"
+                    else -> "CPF inválido"
+                },
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Desenha os traços num PNG branco e guarda junto das fotos. */

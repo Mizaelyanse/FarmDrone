@@ -55,16 +55,17 @@ internal fun nomeMes(millis: Long) =
 
 internal fun dataHora(millis: Long) = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", PtBr).format(millis)
 
-/** Lista das OS da empresa, separadas por mês, com busca por cliente e data. */
+/** OS da empresa em abas: Andamento (abertas, por cor), Registros (entregues, em pastas) e Aeronaves. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TelaRegistros(
     servidor: Servidor,
     sessao: Sessao,
     voltar: () -> Unit,
-    andamento: Boolean = false,
+    abaInicial: String = "registros", // "andamento", "registros" ou "aeronaves"
     abrirInicial: Int? = null,
 ) {
+    var aba by rememberSaveable { mutableStateOf(abaInicial) }
     var ordens by remember { mutableStateOf(servidor.ordens(sessao)) }
     var aberta by rememberSaveable { mutableStateOf(abrirInicial) }
     // Tela aberta por cima do detalhe: "editar", "finalizar" ou "entregar"
@@ -74,16 +75,12 @@ fun TelaRegistros(
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
     var busca by rememberSaveable { mutableStateOf("") }
     var dia by rememberSaveable { mutableStateOf<Long?>(null) }
-    var soPendentes by rememberSaveable { mutableStateOf(false) }
-    var filtroStatus by rememberSaveable { mutableStateOf<StatusOs?>(null) }
     var filtroTecnico by rememberSaveable { mutableStateOf<String?>(null) }
     var escolhendoDia by remember { mutableStateOf(false) }
     var filtroUnidade by rememberSaveable { mutableStateOf<String?>(null) }
     // Pastas: ano ("2026") e mês ("2026-12") abertos
     var pastaAno by rememberSaveable { mutableStateOf<String?>(null) }
     var pastaMes by rememberSaveable { mutableStateOf<String?>(null) }
-    // Visão: "data" (pastas por ano/mês) ou "aeronave" (uma linha por nº de série)
-    var visao by rememberSaveable { mutableStateOf("data") }
     var transferindo by remember { mutableStateOf(false) }
 
     fun recarregar() { ordens = servidor.ordens(sessao) }
@@ -170,20 +167,34 @@ fun TelaRegistros(
         return
     }
 
-    if (andamento) {
-        ListaAndamento(ordens, sessao, voltar) { aberta = it; aviso = null }
-        return
-    }
-
     // Voltar sai do mês, depois do ano, depois da tela
-    BackHandler(enabled = pastaAno != null) { if (pastaMes != null) pastaMes = null else pastaAno = null }
+    BackHandler(enabled = aba == "registros" && pastaAno != null) { if (pastaMes != null) pastaMes = null else pastaAno = null }
     val unidades = remember { servidor.unidades(sessao.empresa) }
+    val abertas = ordens.filter { it.status.aberta }
+    // Registro = biblioteca: só OS já entregues (não se altera mais nada)
+    val encerradas = ordens.filter { !it.status.aberta }
     val titulo = when {
+        aba != "registros" -> "Ordens de serviço"
         pastaMes != null -> nomeMes(ordens.firstOrNull { chaveMes(it.data) == pastaMes }?.data ?: 0)
         pastaAno != null -> "Registros $pastaAno"
         else -> "Registros"
     }
-    TelaComVoltar(titulo, { if (pastaMes != null) pastaMes = null else if (pastaAno != null) pastaAno = null else voltar() }) {
+    TelaComVoltar(
+        titulo,
+        { if (aba == "registros" && pastaMes != null) pastaMes = null else if (aba == "registros" && pastaAno != null) pastaAno = null else voltar() },
+    ) {
+        // ---------- Abas ----------
+        if (pastaAno == null || aba != "registros") {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(selected = aba == "andamento", onClick = { aba = "andamento" }, label = { Text("Andamento (${abertas.size})") })
+                FilterChip(selected = aba == "registros", onClick = { aba = "registros" }, label = { Text("Registros (${encerradas.size})") })
+                FilterChip(selected = aba == "aeronaves", onClick = { aba = "aeronaves" }, label = { Text("Aeronaves") })
+            }
+        }
+
         // ---------- Busca (procura em todos os anos, sem abrir pasta) ----------
         OutlinedTextField(
             value = busca,
@@ -193,132 +204,101 @@ fun TelaRegistros(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val d = dia
-            if (d == null) {
-                FilterChip(selected = false, onClick = { escolhendoDia = true }, label = { Text("Data ▾") })
-            } else {
-                InputChip(selected = true, onClick = { dia = null }, label = { Text("Dia ${formatarData(d)}  ✕") })
-            }
-            MenuFiltro(
-                rotulo = "Status",
-                valor = filtroStatus?.rotulo,
-                opcoes = StatusOs.entries.map { it.rotulo },
-                escolher = { r -> filtroStatus = StatusOs.entries.firstOrNull { it.rotulo == r } },
-            )
-            MenuFiltro(
-                rotulo = "Técnico",
-                valor = filtroTecnico,
-                opcoes = ordens.flatMap { listOfNotNull(it.tecnicoNome, it.finalizacao?.tecnicoNome) }.distinct().sorted(),
-                escolher = { filtroTecnico = it },
-            )
-            if (unidades.size > 1) {
-                MenuFiltro(
-                    rotulo = "Unidade",
-                    valor = filtroUnidade,
-                    opcoes = unidades.map { it.nome },
-                    escolher = { filtroUnidade = it },
-                )
-            }
-            val pendentes = ordens.count { it.pendente }
-            if (pendentes > 0) {
-                FilterChip(
-                    selected = soPendentes,
-                    onClick = { soPendentes = !soPendentes },
-                    label = { Text("Pendentes ($pendentes)") },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+        val b = normalizar(busca)
+        fun casa(o: OrdemServico) = b.isEmpty() ||
+            listOf(o.cliente, o.aeronave, o.serie, "%04d".format(o.numero)).any { campo -> normalizar(campo).contains(b) }
 
-        // ---------- Pendentes para o ADM confirmar ----------
-        val pendentes = ordens.filter { it.pendente }
-        if (sessao.adm && pendentes.isNotEmpty() && !soPendentes && pastaAno == null) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9)),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(
-                        "Aguardando sua confirmação (${pendentes.size})",
-                        fontWeight = FontWeight.SemiBold,
-                        color = Laranja,
-                    )
-                    pendentes.forEach {
-                        Text(
-                            "OS nº %04d · %s — editada por %s".format(it.numero, it.cliente, it.propostaPorNome),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { aberta = it.numero }
-                                .padding(vertical = 6.dp),
-                            color = Color(0xFF3D2600),
-                        )
+        when (aba) {
+            "andamento" -> {
+                // ---------- Pendentes para o ADM confirmar ----------
+                val pendentes = abertas.filter { it.pendente }
+                if (sessao.adm && pendentes.isNotEmpty()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9)),
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("Aguardando sua confirmação (${pendentes.size})", fontWeight = FontWeight.SemiBold, color = Laranja)
+                            pendentes.forEach {
+                                Text(
+                                    "OS nº %04d · %s — editada por %s".format(it.numero, it.cliente, it.propostaPorNome),
+                                    modifier = Modifier.fillMaxWidth().clickable { aberta = it.numero }.padding(vertical = 6.dp),
+                                    color = Color(0xFF3D2600),
+                                )
+                            }
+                        }
                     }
                 }
+                ConteudoAndamento(abertas.filter { casa(it) }) { aberta = it; aviso = null }
             }
-        }
-
-        val b = normalizar(busca)
-        val filtrando = b.isNotEmpty() || dia != null || soPendentes || filtroStatus != null ||
-            filtroTecnico != null || filtroUnidade != null
-        val lista = ordens
-            .filter { !soPendentes || it.pendente }
-            .filter { filtroStatus == null || it.status == filtroStatus }
-            .filter { t -> filtroTecnico == null || t.tecnicoNome == filtroTecnico || t.finalizacao?.tecnicoNome == filtroTecnico }
-            .filter { filtroUnidade == null || it.unidadeNome == filtroUnidade }
-            .filter { dia == null || it.data == dia }
-            .filter {
-                b.isEmpty() || listOf(it.cliente, it.aeronave, it.serie, "%04d".format(it.numero))
-                    .any { campo -> normalizar(campo).contains(b) }
+            "aeronaves" -> {
+                Spacer(Modifier.height(8.dp))
+                ListaAeronaves(ordens.filter { casa(it) }) { historicoSerie = it }
             }
-            .sortedWith(compareByDescending<OrdemServico> { it.data }.thenByDescending { it.numero })
-
-        if (sessao.adm && lista.isNotEmpty()) {
-            BotaoExportar(
-                if (filtrando) "Exportar planilha (${lista.size} OS filtradas)" else "Exportar planilha (todas as ${lista.size} OS)",
-                "SYNCRONAG-ordens.csv",
-                Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            ) { Planilha.ordens(lista) }
-        }
-        if (ordens.isEmpty()) Text("Nenhuma ordem de serviço registrada ainda.")
-        else if (lista.isEmpty()) Text("Nada encontrado.")
-
-        if (pastaAno == null) {
-            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = visao == "data", onClick = { visao = "data" }, label = { Text("Por data") })
-                FilterChip(selected = visao == "aeronave", onClick = { visao = "aeronave" }, label = { Text("Por aeronave") })
-            }
-        }
-
-        when {
-            // Uma linha por aeronave (nº de série): toque abre o histórico completo
-            visao == "aeronave" && pastaAno == null -> {
-                ListaAeronaves(lista) { historicoSerie = it }
-            }
-            // Buscando/filtrando: resultado direto, sem pastas
-            filtrando -> {
-                Text("${lista.size} resultado(s)", style = MaterialTheme.typography.bodySmall)
-                lista.forEach { o -> CartaoOs(o) { aberta = o.numero; aviso = null } }
-            }
-            // Dentro do mês: as OS
-            pastaMes != null -> {
-                GradeArquivos(lista.filter { chaveMes(it.data) == pastaMes }) { aberta = it; aviso = null }
-            }
-            // Dentro do ano: pastas dos meses
-            pastaAno != null -> {
-                val meses = lista.filter { chaveMes(it.data).startsWith(pastaAno!!) }.groupBy { chaveMes(it.data) }
-                GradePastas(meses.map { (k, l) -> Triple(k, nomeMes(l.first().data).substringBefore(" de "), l.size) }) {
-                    pastaMes = it
-                }
-            }
-            // Raiz: pastas dos anos que têm OS
             else -> {
-                val anos = lista.groupBy { chaveMes(it.data).take(4) }
-                GradePastas(anos.map { (k, l) -> Triple(k, k, l.size) }) { pastaAno = it }
+                Row(
+                    Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val d = dia
+                    if (d == null) {
+                        FilterChip(selected = false, onClick = { escolhendoDia = true }, label = { Text("Data ▾") })
+                    } else {
+                        InputChip(selected = true, onClick = { dia = null }, label = { Text("Dia ${formatarData(d)}  ✕") })
+                    }
+                    MenuFiltro(
+                        rotulo = "Técnico",
+                        valor = filtroTecnico,
+                        opcoes = encerradas.flatMap { listOfNotNull(it.tecnicoNome, it.finalizacao?.tecnicoNome) }.distinct().sorted(),
+                        escolher = { filtroTecnico = it },
+                    )
+                    if (unidades.size > 1) {
+                        MenuFiltro(rotulo = "Unidade", valor = filtroUnidade, opcoes = unidades.map { it.nome }, escolher = { filtroUnidade = it })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                val filtrando = b.isNotEmpty() || dia != null || filtroTecnico != null || filtroUnidade != null
+                val lista = encerradas
+                    .filter { t -> filtroTecnico == null || t.tecnicoNome == filtroTecnico || t.finalizacao?.tecnicoNome == filtroTecnico }
+                    .filter { filtroUnidade == null || it.unidadeNome == filtroUnidade }
+                    .filter { dia == null || it.data == dia }
+                    .filter { casa(it) }
+                    .sortedWith(compareByDescending<OrdemServico> { it.data }.thenByDescending { it.numero })
+
+                if (sessao.adm && lista.isNotEmpty()) {
+                    BotaoExportar(
+                        if (filtrando) "Exportar planilha (${lista.size} OS filtradas)" else "Exportar planilha (todas as ${lista.size} OS)",
+                        "SYNCRONAG-ordens.csv",
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    ) { Planilha.ordens(lista) }
+                }
+                if (encerradas.isEmpty()) Text("Nenhuma OS entregue ainda. As OS chegam aqui depois da retirada da aeronave.")
+                else if (lista.isEmpty()) Text("Nada encontrado.")
+
+                when {
+                    // Buscando/filtrando: resultado direto, sem pastas
+                    filtrando -> {
+                        Text("${lista.size} resultado(s)", style = MaterialTheme.typography.bodySmall)
+                        lista.forEach { o -> CartaoOs(o) { aberta = o.numero; aviso = null } }
+                    }
+                    // Dentro do mês: as OS
+                    pastaMes != null -> {
+                        GradeArquivos(lista.filter { chaveMes(it.data) == pastaMes }) { aberta = it; aviso = null }
+                    }
+                    // Dentro do ano: pastas dos meses
+                    pastaAno != null -> {
+                        val meses = lista.filter { chaveMes(it.data).startsWith(pastaAno!!) }.groupBy { chaveMes(it.data) }
+                        GradePastas(meses.map { (k, l) -> Triple(k, nomeMes(l.first().data).substringBefore(" de "), l.size) }) {
+                            pastaMes = it
+                        }
+                    }
+                    // Raiz: pastas dos anos que têm OS
+                    else -> {
+                        val anos = lista.groupBy { chaveMes(it.data).take(4) }
+                        GradePastas(anos.map { (k, l) -> Triple(k, k, l.size) }) { pastaAno = it }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(24.dp))

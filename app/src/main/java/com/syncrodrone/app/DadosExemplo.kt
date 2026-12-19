@@ -166,7 +166,10 @@ internal fun Servidor.semearOrdens(nomeEmpresa: String, ctx: Context?) {
             ev += EventoStatus(StatusOs.Pronto, "Serviço finalizado", p.tec.nome, t)
             if (p.final == StatusOs.Entregue && assinatura != null) {
                 t += d / 2
-                ent = Entrega(p.a.cliente.substringBefore(" ") + " (responsável)", assinatura, t, p.tec.nome, p.uni.nome)
+                ent = Entrega(
+                    p.a.cliente.substringBefore(" ") + " (responsável)", assinatura, t, p.tec.nome, p.uni.nome,
+                    "52998224725", false, p.a.cliente.substringBefore(" ") + " (responsável)", "52998224725",
+                )
                 ev += EventoStatus(StatusOs.Entregue, "Retirado pelo cliente", p.tec.nome, t)
             }
         }

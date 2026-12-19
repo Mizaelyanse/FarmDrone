@@ -117,7 +117,32 @@ data class Entrega(
     val em: Long,
     val registradaPorNome: String,
     val unidadeNome: String = "", // unidade que entregou
+    val cpf: String = "", // CPF de quem retirou (só números)
+    val terceiro: Boolean = false, // quem retirou não é o proprietário
+    val proprietarioNome: String = "",
+    val cpfProprietario: String = "",
 )
+
+/** Só os números do CPF. */
+fun soNumerosCpf(cpf: String) = cpf.filter { it.isDigit() }
+
+/** CPF válido (11 dígitos, dígitos verificadores certos, não todos iguais). */
+fun cpfValido(cpf: String): Boolean {
+    val d = soNumerosCpf(cpf).map { it - '0' }
+    if (d.size != 11 || d.all { it == d[0] }) return false
+    fun dv(n: Int): Int {
+        val soma = (0 until n).sumOf { d[it] * (n + 1 - it) }
+        val r = soma * 10 % 11
+        return if (r == 10) 0 else r
+    }
+    return dv(9) == d[9] && dv(10) == d[10]
+}
+
+/** 12345678909 → 123.456.789-09 */
+fun formatarCpf(cpf: String): String {
+    val n = soNumerosCpf(cpf)
+    return if (n.length != 11) cpf else "${n.substring(0, 3)}.${n.substring(3, 6)}.${n.substring(6, 9)}-${n.substring(9)}"
+}
 
 fun formatarHoras(minutos: Int) = if (minutos % 60 == 0) "${minutos / 60} h" else "${minutos / 60} h ${minutos % 60} min"
 

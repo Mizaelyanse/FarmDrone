@@ -50,6 +50,8 @@ internal fun jsonDe(os: OrdemServico): JSONObject {
         .put("entrega", os.entrega?.let { e ->
             JSONObject().put("retiradoPor", e.retiradoPor).put("assinatura", e.assinatura)
                 .put("em", e.em).put("por", e.registradaPorNome).put("unidade", e.unidadeNome)
+                .put("cpf", e.cpf).put("terceiro", e.terceiro)
+                .put("proprietario", e.proprietarioNome).put("cpfProprietario", e.cpfProprietario)
         } ?: JSONObject.NULL)
         .put("editadaPorNome", os.editadaPorNome)
         .put("editadaEm", os.editadaEm)
@@ -156,7 +158,10 @@ internal fun osDe(o: JSONObject): OrdemServico {
             )
         },
         entrega = o.optJSONObject("entrega")?.let { e ->
-            Entrega(e.getString("retiradoPor"), e.getString("assinatura"), e.getLong("em"), e.optString("por"), e.optString("unidade"))
+            Entrega(
+                e.getString("retiradoPor"), e.getString("assinatura"), e.getLong("em"), e.optString("por"), e.optString("unidade"),
+                e.optString("cpf"), e.optBoolean("terceiro"), e.optString("proprietario"), e.optString("cpfProprietario"),
+            )
         },
         editadaPorNome = o.optString("editadaPorNome"),
         editadaEm = o.optLong("editadaEm"),

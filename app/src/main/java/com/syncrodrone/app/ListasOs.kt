@@ -1,5 +1,9 @@
 package com.syncrodrone.app
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,54 +42,81 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** OS abertas, agrupadas por status: o ADM vê de longe o que falta em cada aeronave. */
+/** Grupos de cor do Andamento. */
+internal enum class GrupoAndamento(val titulo: String, val explicacao: String, val cor: Color, val fundo: Color, val status: List<StatusOs>) {
+    Trabalhando("Em trabalho", "Mexendo na aeronave agora", Color(0xFF1B7F3B), Color(0xFFE6F4EA), listOf(StatusOs.EmDiagnostico, StatusOs.EmManutencao)),
+    Aguardando("Aguardando", "Parada esperando algo (peça, orçamento, início)", Color(0xFF9A6B00), Color(0xFFFFF6D6), listOf(StatusOs.Recebido, StatusOs.AguardandoAutorizacao, StatusOs.AguardandoPeca)),
+    Saida("Aguardando saída", "Pronta: falta o cliente retirar", AzulMarca, Color(0xFFE3EEFF), listOf(StatusOs.Pronto)),
+}
+
+/** Só as aeronaves que estão na oficina, em 3 cores: verde (em trabalho), amarelo (aguardando) e azul (aguardando saída). */
 @Composable
-internal fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: () -> Unit, abrir: (Int) -> Unit) {
+internal fun ConteudoAndamento(abertas: List<OrdemServico>, abrir: (Int) -> Unit) {
     var unidade by rememberSaveable { mutableStateOf<String?>(null) }
-    TelaComVoltar("OS em andamento", voltar) {
-        val nomesUnidades = ordens.filter { it.status.aberta }.map { it.unidadeNome }.filter { it.isNotBlank() }.distinct().sorted()
-        if (nomesUnidades.size > 1) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val nomesUnidades = abertas.map { it.unidadeNome }.filter { it.isNotBlank() }.distinct().sorted()
+    if (nomesUnidades.size > 1) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(selected = unidade == null, onClick = { unidade = null }, label = { Text("Todas") })
+            nomesUnidades.forEach { u -> FilterChip(selected = unidade == u, onClick = { unidade = u }, label = { Text(u) }) }
+        }
+    }
+    val lista = abertas.filter { unidade == null || it.unidadeNome == unidade }
+    val prazo = LocalRegras.current.prazoAtraso
+    val atrasadas = lista.count { it.finalizacao == null && Inteligencia.atrasada(it, prazo = prazo) }
+    // Resumo das 3 cores
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GrupoAndamento.entries.forEach { g ->
+            val n = lista.count { it.status in g.status }
+            Column(
+                Modifier.weight(1f).background(g.fundo, RoundedCornerShape(10.dp)).padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                FilterChip(selected = unidade == null, onClick = { unidade = null }, label = { Text("Todas") })
-                nomesUnidades.forEach { u ->
-                    FilterChip(selected = unidade == u, onClick = { unidade = u }, label = { Text(u) })
-                }
+                Text("$n", color = g.cor, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(g.titulo, color = g.cor, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
             }
         }
-        val abertas = ordens.filter { it.status.aberta && (unidade == null || it.unidadeNome == unidade) }
-        val prazo = LocalRegras.current.prazoAtraso
-        val atrasadas = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it, prazo = prazo) }
-        if (atrasadas > 0) {
-            Text(
-                "$atrasadas OS atrasada(s): mais de $prazo dias úteis na oficina",
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+    }
+    if (atrasadas > 0) {
         Text(
-            if (abertas.isEmpty()) "Nenhuma OS em andamento."
-            else "${abertas.size} OS na oficina · ${abertas.count { it.status == StatusOs.Pronto }} prontas para entrega",
-            style = MaterialTheme.typography.bodyMedium,
+            "$atrasadas OS atrasada(s): mais de $prazo dias úteis na oficina",
+            color = MaterialTheme.colorScheme.error,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 8.dp),
         )
-        StatusOs.entries.filter { it.aberta }.forEach { st ->
-            val doStatus = abertas.filter { it.status == st }.sortedBy { it.data }
-            if (doStatus.isNotEmpty()) {
-                Row(Modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SeloStatus(st)
-                    Spacer(Modifier.width(8.dp))
-                    Text("${doStatus.size}", fontWeight = FontWeight.SemiBold)
+    }
+    if (lista.isEmpty()) Text("Nenhuma aeronave na oficina.", modifier = Modifier.padding(top = 12.dp))
+    GrupoAndamento.entries.forEach { g ->
+        val doGrupo = lista.filter { it.status in g.status }.sortedBy { it.data }
+        if (doGrupo.isNotEmpty()) {
+            Row(Modifier.padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(14.dp).background(g.cor, RoundedCornerShape(50)))
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("${g.titulo} (${doGrupo.size})", fontWeight = FontWeight.Bold, color = g.cor)
+                    Text(g.explicacao, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                doStatus.forEach { o ->
-                    Card(onClick = { abrir(o.numero) }, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(
-                                "OS nº %04d · %s".format(o.numero, o.cliente),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+            }
+            doGrupo.forEach { o ->
+                Card(
+                    onClick = { abrir(o.numero) },
+                    colors = CardDefaults.cardColors(containerColor = g.fundo, contentColor = Color(0xFF1A1C1E)),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        Box(Modifier.width(6.dp).fillMaxHeight().background(g.cor))
+                        Column(Modifier.padding(14.dp).weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "OS nº %04d · %s".format(o.numero, o.cliente),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SeloStatus(o.status)
+                            }
                             Text("${o.aeronave} · série ${o.serie.ifBlank { "—" }}")
                             val uteis = Inteligencia.diasNaOficina(o)
                             Text(
@@ -93,16 +124,16 @@ internal fun ListaAndamento(ordens: List<OrdemServico>, sessao: Sessao, voltar: 
                                     if (uteis == 0) "hoje" else "$uteis dia(s) útil(eis)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            if (o.pendente) Text("EDIÇÃO PENDENTE", color = Laranja, style = MaterialTheme.typography.labelSmall)
                             SelosAlerta(o)
                             o.historico.lastOrNull()?.obs?.takeIf { it.isNotBlank() }?.let {
-                                Text("“$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text("“$it”", style = MaterialTheme.typography.bodySmall, color = g.cor)
                             }
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 

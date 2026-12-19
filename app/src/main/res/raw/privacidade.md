@@ -23,7 +23,8 @@ O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, fornecid
 - nome e telefone/WhatsApp do cliente da oficina;
 - modelo e número de série da aeronave, problema, peças, serviço executado e tempos de mão de obra;
 - fotos da aeronave tiradas pela oficina;
-- assinatura do cliente feita na tela na retirada, e a assinatura eletrônica do técnico (feita com a senha dele);
+- assinatura feita na tela por quem retira a aeronave, e a assinatura eletrônica do técnico (feita com a senha dele);
+- nome e CPF de quem retira a aeronave e, quando não é o proprietário, também o nome e o CPF do proprietário (para comprovar a retirada);
 - histórico de andamento, edições e versões anteriores (auditoria).
 
 **Plugin Estoque e Financeiro (quando a oficina contrata):**

@@ -70,6 +70,7 @@ fun Servidor.editarOrdem(s: Sessao, numero: Int, editada: OrdemServico): Boolean
     val agora = System.currentTimeMillis()
     val lista = ordens(s)
     val atual = lista.firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+    if (!atual.status.aberta) throw ErroServidor("OS entregue fica só como registro: não pode mais ser alterada.")
     conferirPecas(s, atual.unidadeId, editada.pecas, devolvidas = atual.pecas)
     val nova = if (s.adm) {
         atual.comEntradaDe(editada).copy(
@@ -159,19 +160,47 @@ fun Servidor.finalizar(s: Sessao, numero: Int, f: Finalizacao) {
     auditar(s, "Finalizou o serviço (assinado por ${f.tecnicoNome}, ${formatarHoras(f.minutosMaoDeObra)})", numero)
 }
 
-/** Cliente assinou na tela e retirou o drone. */
-fun Servidor.entregar(s: Sessao, numero: Int, retiradoPor: String, assinatura: String) {
+/**
+ * Retirada da aeronave: quem retira informa nome, CPF e assina na tela.
+ * Se não for o proprietário ([terceiro]), também o nome e o CPF do proprietário.
+ */
+fun Servidor.entregar(
+    s: Sessao,
+    numero: Int,
+    retiradoPor: String,
+    assinatura: String,
+    cpf: String,
+    terceiro: Boolean = false,
+    proprietarioNome: String = "",
+    cpfProprietario: String = "",
+) {
+    if (retiradoPor.trim().split(Regex("\\s+")).size < 2) throw ErroServidor("Informe o nome completo de quem está retirando.")
+    if (!cpfValido(cpf)) throw ErroServidor("CPF de quem está retirando inválido.")
+    if (terceiro) {
+        if (proprietarioNome.trim().split(Regex("\\s+")).size < 2) throw ErroServidor("Informe o nome completo do proprietário.")
+        if (!cpfValido(cpfProprietario)) throw ErroServidor("CPF do proprietário inválido.")
+        if (soNumerosCpf(cpfProprietario) == soNumerosCpf(cpf)) throw ErroServidor("O CPF do proprietário é o mesmo de quem retira: escolha \"Proprietário\".")
+    }
+    if (assinatura.isBlank()) throw ErroServidor("Falta a assinatura de quem está retirando.")
+    val nome = retiradoPor.trim()
     atualizar(s, numero) {
         if (it.status != StatusOs.Pronto) throw ErroServidor("Finalize o serviço antes de entregar.")
-        if (retiradoPor.isBlank()) throw ErroServidor("Informe quem está retirando.")
         it.copy(
             status = StatusOs.Entregue,
-            entrega = Entrega(retiradoPor.trim(), assinatura, agora(), s.nome, it.unidadeNome),
-            historico = it.historico + EventoStatus(StatusOs.Entregue, "Retirado por ${retiradoPor.trim()}", s.nome, agora()),
+            entrega = Entrega(
+                nome, assinatura, agora(), s.nome, it.unidadeNome, soNumerosCpf(cpf), terceiro,
+                if (terceiro) proprietarioNome.trim() else nome,
+                if (terceiro) soNumerosCpf(cpfProprietario) else soNumerosCpf(cpf),
+            ),
+            historico = it.historico + EventoStatus(
+                StatusOs.Entregue,
+                "Retirado por $nome" + if (terceiro) " (autorizado pelo proprietário ${proprietarioNome.trim()})" else " (proprietário)",
+                s.nome, agora(),
+            ),
         )
     }
-    avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por ${retiradoPor.trim()}. Entrega registrada por ${s.nome}.")
-    auditar(s, "Entregou ao cliente (retirado por ${retiradoPor.trim()})", numero)
+    avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por $nome. Entrega registrada por ${s.nome}.")
+    auditar(s, "Entregou a aeronave: retirada por $nome" + if (terceiro) " em nome do proprietário ${proprietarioNome.trim()}" else " (proprietário)", numero)
 }
 
 internal fun Servidor.atualizar(s: Sessao, numero: Int, mudar: (OrdemServico) -> OrdemServico) {
