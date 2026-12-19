@@ -50,7 +50,9 @@ internal fun OsSalva(os: OrdemServico, sessao: Sessao, voltar: () -> Unit, novaO
 
 /** Todos os dados de uma OS (usado ao salvar e nos Registros). */
 @Composable
-fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true) {
+fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true, verCpfCompleto: (() -> Unit)? = null) {
+    var cpfAberto by rememberSaveable(os.numero) { mutableStateOf(false) }
+    val cpf: (String) -> String = { if (cpfAberto) formatarCpf(it) else mascararCpf(it) }
     val ctx = LocalContext.current
     val dh = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR"))
     var verVersoes by rememberSaveable(os.numero) { mutableStateOf(false) }
@@ -137,10 +139,13 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true) {
         Titulo("Entrega")
         Item(
             "Retirado por",
-            e.retiradoPor + (if (e.cpf.isNotBlank()) " · CPF ${formatarCpf(e.cpf)}" else "") +
-                (if (e.terceiro) "\nEm nome do proprietário ${e.proprietarioNome} · CPF ${formatarCpf(e.cpfProprietario)}" else if (e.cpf.isNotBlank()) "\n(proprietário)" else "") +
+            e.retiradoPor + (if (e.cpf.isNotBlank()) " · CPF ${cpf(e.cpf)}" else "") +
+                (if (e.terceiro) "\nEm nome do proprietário ${e.proprietarioNome} · CPF ${cpf(e.cpfProprietario)}" else if (e.cpf.isNotBlank()) "\n(proprietário)" else "") +
                 "\nEm ${dh.format(e.em)}" + if (e.unidadeNome.isNotBlank()) " · unidade ${e.unidadeNome}" else "",
         )
+        if (e.cpf.isNotBlank() && verCpfCompleto != null && !cpfAberto) {
+            TextButton(onClick = { cpfAberto = true; verCpfCompleto() }) { Text("Mostrar CPF completo (fica registrado na auditoria)") }
+        }
         Text(
             "Assinatura de quem retirou",
             style = MaterialTheme.typography.labelLarge,

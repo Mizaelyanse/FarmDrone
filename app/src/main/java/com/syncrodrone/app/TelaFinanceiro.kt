@@ -298,6 +298,7 @@ fun TelaFinanceiro(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrir
         BotaoExportar(
             "Exportar planilha financeira (${cobradas.size} OS)", "SYNCRONAG-financeiro.csv",
             Modifier.fillMaxWidth().padding(top = 8.dp),
+            registrar = { servidor.registrarAcesso(sessao, it) },
         ) { Planilha.financeiro(cobradas) }
         Spacer(Modifier.height(12.dp))
         val faturado = cobradas.sumOf { it.cobranca!!.total }

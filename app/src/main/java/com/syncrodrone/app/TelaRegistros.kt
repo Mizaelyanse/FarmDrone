@@ -136,6 +136,7 @@ fun TelaRegistros(
             recusar = { servidor.recusarEdicao(sessao, os.numero); recarregar(); aviso = "Edição recusada. A OS continua como estava." },
             transferir = { transferindo = true },
             financeiro = { CartaoFinanceiroOs(servidor, sessao, os) { msg -> recarregar(); aviso = msg } },
+            registrar = { servidor.registrarAcesso(sessao, it, os.numero) },
         )
         if (transferindo) {
             DialogoTransferir(servidor.unidades(sessao.empresa), os.unidadeId, cancelar = { transferindo = false }) { u, obs ->
@@ -271,6 +272,7 @@ fun TelaRegistros(
                         if (filtrando) "Exportar planilha (${lista.size} OS filtradas)" else "Exportar planilha (todas as ${lista.size} OS)",
                         "SYNCRONAG-ordens.csv",
                         Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        registrar = { servidor.registrarAcesso(sessao, it) },
                     ) { Planilha.ordens(lista) }
                 }
                 if (encerradas.isEmpty()) Text("Nenhuma OS entregue ainda. As OS chegam aqui depois da retirada da aeronave.")

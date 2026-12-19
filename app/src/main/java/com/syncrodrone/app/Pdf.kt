@@ -141,13 +141,13 @@ object Pdf {
         os.entrega?.let { e ->
             bloco(
                 "Entrega",
-                "Retirado por ${e.retiradoPor}" + (if (e.cpf.isNotBlank()) " (CPF ${formatarCpf(e.cpf)})" else "") +
-                    (if (e.terceiro) ", em nome do proprietário ${e.proprietarioNome} (CPF ${formatarCpf(e.cpfProprietario)})" else if (e.cpf.isNotBlank()) ", proprietário" else "") +
+                "Retirado por ${e.retiradoPor}" + (if (e.cpf.isNotBlank()) " (CPF ${mascararCpf(e.cpf)})" else "") +
+                    (if (e.terceiro) ", em nome do proprietário ${e.proprietarioNome} (CPF ${mascararCpf(e.cpfProprietario)})" else if (e.cpf.isNotBlank()) ", proprietário" else "") +
                     " em ${dataHora.format(e.em)}" +
                     (if (e.unidadeNome.isNotBlank()) ", na unidade ${e.unidadeNome}." else ".") +
                     (if (e.cpf.isNotBlank()) " Declarou estar retirando a aeronave após a conclusão do serviço." else ""),
             )
-            val assinatura = BitmapFactory.decodeFile(Fotos.arquivo(ctx, e.assinatura).path)
+            val assinatura = Fotos.imagem(ctx, e.assinatura)
             if (assinatura != null) {
                 val w = 200f
                 val h = w * assinatura.height / assinatura.width

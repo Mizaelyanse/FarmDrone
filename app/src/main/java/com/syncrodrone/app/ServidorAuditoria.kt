@@ -18,6 +18,9 @@ internal fun Servidor.auditar(empresa: String, porNome: String, papel: String, a
     dados.gravar(K_AUDITORIA + empresa to arr.toString())
 }
 
+/** Acesso a dados que podem vazar (ver CPF completo, baixar/compartilhar PDF, exportar planilha). */
+fun Servidor.registrarAcesso(s: Sessao, acao: String, os: Int = 0) = auditar(s, acao, os)
+
 /** Linhas da empresa, mais novas primeiro. Só o ADM consulta. */
 fun Servidor.auditoria(s: Sessao): List<RegistroAuditoria> {
     exigeAdm(s)

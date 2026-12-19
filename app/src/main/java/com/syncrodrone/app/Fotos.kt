@@ -52,19 +52,36 @@ object Fotos {
         val m = Matrix().apply { postScale(escala, escala); postRotate(graus) }
         val final = Bitmap.createBitmap(bruto, 0, 0, bruto.width, bruto.height, m, true)
         val nome = UUID.randomUUID().toString() + ".jpg"
-        arquivo(ctx, nome).outputStream().use { final.compress(Bitmap.CompressFormat.JPEG, QUALIDADE, it) }
+        gravarImagem(ctx, nome, final, Bitmap.CompressFormat.JPEG, QUALIDADE)
+        // A cópia original da câmera não fica guardada
+        File(File(ctx.cacheDir, "camera"), "captura.jpg").delete()
         nome
     }.getOrNull()
 
-    /** Versão pequena para mostrar na tela ou no PDF. */
-    fun miniatura(ctx: Context, nome: String, lado: Int): Bitmap? {
+    /** Grava a imagem criptografada (fotos e assinaturas têm dados de clientes). */
+    fun gravarImagem(ctx: Context, nome: String, bmp: Bitmap, formato: Bitmap.CompressFormat, qualidade: Int) {
+        val bytes = java.io.ByteArrayOutputStream().also { bmp.compress(formato, qualidade, it) }.toByteArray()
+        arquivo(ctx, nome).writeBytes(Cofre.cifrarArquivo(bytes))
+    }
+
+    /** Bytes da imagem já abertos (aceita também arquivos antigos, sem criptografia). */
+    private fun bytes(ctx: Context, nome: String): ByteArray? {
         val f = arquivo(ctx, nome)
         if (!f.exists()) return null
+        return Cofre.decifrarArquivo(f.readBytes())
+    }
+
+    /** Imagem inteira (assinatura no PDF, por exemplo). */
+    fun imagem(ctx: Context, nome: String): Bitmap? = bytes(ctx, nome)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+
+    /** Versão pequena para mostrar na tela ou no PDF. */
+    fun miniatura(ctx: Context, nome: String, lado: Int): Bitmap? {
+        val b = bytes(ctx, nome) ?: return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, o)
+        BitmapFactory.decodeByteArray(b, 0, b.size, o)
         var amostra = 1
         while (max(o.outWidth, o.outHeight) / (amostra * 2) >= lado) amostra *= 2
-        return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = amostra })
+        return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = amostra })
     }
 
     // ---------- Logo da empresa ----------
@@ -86,6 +103,16 @@ object Fotos {
     /** Logo da empresa, ou null se ela não tem logo cadastrada. */
     fun logo(ctx: Context, empresa: String): Bitmap? =
         arquivoLogo(ctx, empresa).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+
+    /** Fotos e assinaturas gravadas antes da criptografia passam a ser criptografadas. */
+    fun criptografarAntigas(ctx: Context) {
+        pasta(ctx).listFiles()?.filter { !it.name.startsWith("logo_") }?.forEach { f ->
+            runCatching {
+                val b = f.readBytes()
+                if (Cofre.decifrarArquivo(b) === b) f.writeBytes(Cofre.cifrarArquivo(b))
+            }
+        }
+    }
 
     fun apagar(ctx: Context, nomes: List<String>) = nomes.forEach { arquivo(ctx, it).delete() }
 }

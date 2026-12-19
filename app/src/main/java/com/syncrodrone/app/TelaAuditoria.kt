@@ -29,6 +29,7 @@ fun TelaAuditoria(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirO
     var busca by rememberSaveable { mutableStateOf("") }
     val achados = remember(busca) { filtrarAuditoria(todos, busca) }
     val dh = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")) }
+    ProtegerTela()
     TelaComVoltar("Auditoria", voltar) {
         Text(
             "Tudo o que é feito no app fica registrado aqui, com data, hora e quem fez. Nada pode ser alterado ou apagado.",

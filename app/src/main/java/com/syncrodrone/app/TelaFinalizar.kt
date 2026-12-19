@@ -280,6 +280,7 @@ fun TelaEntregar(
     var tamanho by remember { mutableStateOf(IntSize.Zero) }
     var erro by remember { mutableStateOf<String?>(null) }
 
+    ProtegerTela()
     TelaComVoltar("Entregar OS nº %04d".format(os.numero), voltar) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("${os.cliente} — ${os.aeronave} (${os.serie})", fontWeight = FontWeight.SemiBold)
@@ -452,6 +453,6 @@ private fun salvarAssinatura(ctx: android.content.Context, tracos: List<List<Off
         c.drawPath(path, p)
     }
     val nome = "assinatura_${UUID.randomUUID()}.png"
-    Fotos.arquivo(ctx, nome).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    Fotos.gravarImagem(ctx, nome, bmp, Bitmap.CompressFormat.PNG, 100)
     nome
 }.getOrNull()

@@ -129,11 +129,24 @@ fun BotoesPdf(os: OrdemServico, sessao: Sessao) {
     }
 }
 
+/**
+ * Tela com dados de clientes: bloqueia print/gravação de tela e esconde o conteúdo
+ * na lista de apps recentes enquanto estiver aberta.
+ */
+@Composable
+fun ProtegerTela() {
+    val act = LocalContext.current as? android.app.Activity ?: return
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        act.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { act.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
 /** Baixar e compartilhar o PDF da OS (para usar em botões ou menus). */
 class AcoesPdf(val baixar: () -> Unit, val compartilhar: () -> Unit)
 
 @Composable
-fun rememberAcoesPdf(os: OrdemServico, sessao: Sessao): AcoesPdf {
+fun rememberAcoesPdf(os: OrdemServico, sessao: Sessao, registrar: (String) -> Unit = {}): AcoesPdf {
     val empresa = sessao.empresaNome
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
@@ -148,8 +161,9 @@ fun rememberAcoesPdf(os: OrdemServico, sessao: Sessao): AcoesPdf {
         }
     }
     return AcoesPdf(
-        baixar = { salvarComo.launch(Pdf.nomeArquivo(os)) },
+        baixar = { registrar("Baixou o PDF da OS"); salvarComo.launch(Pdf.nomeArquivo(os)) },
         compartilhar = {
+            registrar("Compartilhou o PDF da OS")
             escopo.launch {
                 val f = withContext(Dispatchers.IO) { Pdf.gerarArquivo(ctx, os, empresa, sessao.empresa) }
                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.arquivos", f)
@@ -206,7 +220,13 @@ fun ImagemAssinatura(nome: String) {
 
 /** Botão que salva uma planilha (CSV) onde o ADM escolher (Downloads, Drive...). */
 @Composable
-fun BotaoExportar(rotulo: String, nomeArquivo: String, modifier: Modifier = Modifier, gerar: () -> String) {
+fun BotaoExportar(
+    rotulo: String,
+    nomeArquivo: String,
+    modifier: Modifier = Modifier,
+    registrar: (String) -> Unit = {},
+    gerar: () -> String,
+) {
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
     val salvar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -217,5 +237,5 @@ fun BotaoExportar(rotulo: String, nomeArquivo: String, modifier: Modifier = Modi
             Toast.makeText(ctx, if (ok) "Planilha salva." else "Não foi possível salvar a planilha.", Toast.LENGTH_SHORT).show()
         }
     }
-    OutlinedButton(onClick = { salvar.launch(nomeArquivo) }, modifier = modifier) { Text(rotulo) }
+    OutlinedButton(onClick = { registrar("Exportou a planilha $nomeArquivo"); salvar.launch(nomeArquivo) }, modifier = modifier) { Text(rotulo) }
 }

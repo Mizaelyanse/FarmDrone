@@ -86,7 +86,10 @@ internal fun DetalheRegistro(
     recusar: () -> Unit,
     transferir: () -> Unit,
     financeiro: @Composable () -> Unit = {},
+    /** Grava na auditoria um acesso a dado sensível (CPF, PDF). */
+    registrar: (String) -> Unit = {},
 ) {
+    ProtegerTela()
     TelaComVoltar("OS nº %04d".format(os.numero), voltar) {
         aviso?.let {
             Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 12.dp))
@@ -121,8 +124,8 @@ internal fun DetalheRegistro(
                 }
             }
         }
-        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir)
-        DetalheOs(os, cabecalho = false)
+        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar)
+        DetalheOs(os, cabecalho = false, verCpfCompleto = if (sessao.adm) ({ registrar("Viu o CPF completo da retirada") }) else null)
         financeiro()
         if (os.editadaPorNome.isNotBlank()) {
             Item(
@@ -150,8 +153,9 @@ private fun CartaoAcoes(
     entregar: () -> Unit,
     abrirHistorico: () -> Unit,
     transferir: () -> Unit,
+    registrar: (String) -> Unit,
 ) {
-    val pdf = rememberAcoesPdf(os, sessao)
+    val pdf = rememberAcoesPdf(os, sessao, registrar)
     var menu by remember { mutableStateOf(false) }
     val prazo = LocalRegras.current.prazoAtraso
     Card(

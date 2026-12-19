@@ -94,6 +94,7 @@ class ServidorTest {
         assertEquals("Maria Dona", e.proprietarioNome)
         assertEquals("11144477735", e.cpfProprietario)
         assertEquals("111.444.777-35", formatarCpf(e.cpfProprietario))
+        assertEquals("111.***.***-35", mascararCpf(e.cpfProprietario)) // como sai no PDF
     }
 
     @Test fun `o que o tecnico faz vira aviso para o ADM, o que o ADM faz nao`() {

@@ -138,6 +138,12 @@ fun cpfValido(cpf: String): Boolean {
     return dv(9) == d[9] && dv(10) == d[10]
 }
 
+/** CPF para fora do app (PDF, listas): 529.***.***-25 */
+fun mascararCpf(cpf: String): String {
+    val n = soNumerosCpf(cpf)
+    return if (n.length != 11) "" else "${n.substring(0, 3)}.***.***-${n.substring(9)}"
+}
+
 /** 12345678909 → 123.456.789-09 */
 fun formatarCpf(cpf: String): String {
     val n = soNumerosCpf(cpf)

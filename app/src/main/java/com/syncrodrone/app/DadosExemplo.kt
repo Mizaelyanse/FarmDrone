@@ -228,7 +228,7 @@ private fun assinaturaExemplo(ctx: Context?): String? = runCatching {
     }
     c.drawPath(path, p)
     val nome = "assinatura_exemplo.png"
-    Fotos.arquivo(ctx!!, nome).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    Fotos.gravarImagem(ctx!!, nome, bmp, android.graphics.Bitmap.CompressFormat.PNG, 100)
     nome
 }.getOrNull()
 
@@ -244,8 +244,6 @@ private fun fotoExemplo(ctx: Context?, n: Int): String? = runCatching {
     }
     c.drawText("Foto de exemplo $n", 400f, 320f, p)
     val nome = "exemplo$n.jpg"
-    Fotos.arquivo(ctx!!, nome).outputStream().use {
-        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, it)
-    }
+    Fotos.gravarImagem(ctx!!, nome, bmp, android.graphics.Bitmap.CompressFormat.JPEG, 75)
     nome
 }.getOrNull()

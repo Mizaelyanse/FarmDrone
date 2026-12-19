@@ -170,10 +170,12 @@ fun TelaInicio(
     val atalhos = buildList {
         add(Atalho(Tela.OrdemServico, "Registrar OS", Icons.Filled.Add))
         add(Atalho(Tela.Andamento, "OS em andamento", Icons.Filled.Build, if (abertas.isEmpty()) "" else "${abertas.size} na oficina · $prontas prontas"))
-        add(Atalho(Tela.Registros, "Registros", Icons.AutoMirrored.Filled.List))
+        // Gráficos à esquerda e Registros à direita: "Registros" não fica embaixo de "Registrar OS"
         if (sessao.adm) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
+        if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart)) // técnico: Estoque | Registros
+        add(Atalho(Tela.Registros, "Registros", Icons.AutoMirrored.Filled.List))
         if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
-        if (estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart))
+        if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart))
         if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) "$avisosNovos novo(s)" else ""))
         if (sessao.adm) add(Atalho(Tela.Plugins, "Plugins", Icons.Filled.Star))
     }
