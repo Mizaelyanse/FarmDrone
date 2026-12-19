@@ -3,11 +3,12 @@
 Última atualização: 19/12/2026
 
 ## 1. Quem somos
-O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, fornecido pela **SYNCRONAG**.
+O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvolvido e mantido pela **BLVCK BLOC**.
 
-- Responsável: [RAZÃO SOCIAL] — CNPJ [CNPJ]
-- E-mail: [E-MAIL DE CONTATO]
-- WhatsApp: [WHATSAPP]
+- Responsável: BLVCK BLOC — [RAZÃO SOCIAL] — CNPJ [CNPJ]
+- E-mail: blvckbloc@outlook.com
+- WhatsApp e telefone: (19) 99517-1628 (+55 19 99517-1628)
+- Instagram: @blvckbloc (instagram.com/blvckbloc)
 
 ## 2. Papéis de cada um
 - A **oficina** (empresa que contrata o SYNCRONAG) decide quais dados registra sobre os próprios clientes e aeronaves. Para esses dados, a oficina é a **controladora** e a SYNCRONAG é a **operadora**, que guarda e processa os dados em nome da oficina.
@@ -57,7 +58,7 @@ Você pode pedir confirmação, acesso, correção, anonimização, portabilidad
 ## 8. Exclusão de conta
 Qualquer pessoa com conta no app pode pedir a exclusão:
 1. **No app:** Configurações → **Solicitar exclusão da minha conta**, informando um e-mail ou telefone para retorno; ou
-2. **Fora do app:** pelo e-mail [E-MAIL DE CONTATO], com o nome da empresa, seu nome e o usuário de login.
+2. **Fora do app:** pelo e-mail blvckbloc@outlook.com ou pelo WhatsApp (19) 99517-1628, com o nome da empresa, seu nome e o usuário de login.
 
 A SYNCRONAG confirma o pedido e conclui a exclusão em até **15 dias**. São apagados: usuário de login, senha e dados de contato do pedido. Permanecem apenas os registros das ordens de serviço já assinadas, conforme o item 6.
 
