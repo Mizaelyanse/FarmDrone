@@ -5,7 +5,7 @@
 ## 1. Quem somos
 O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvolvido e mantido pela **BLVCK BLOC**.
 
-- Responsável: BLVCK BLOC — [RAZÃO SOCIAL] — CNPJ [CNPJ]
+- Responsável: BLVCK BLOC Inova Simples — CNPJ 70.653.829/0001-79
 - E-mail: blvckbloc@outlook.com
 - WhatsApp e telefone: (19) 99517-1628 (+55 19 99517-1628)
 - Instagram: @blvckbloc (instagram.com/blvckbloc)
